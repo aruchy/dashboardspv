@@ -23,7 +23,7 @@
     var years = (dataset.meta.paymentYears && dataset.meta.paymentYears.length)
       ? dataset.meta.paymentYears
       : (dataset.meta.years || []);
-    var targetYear = gf && gf.year != null ? gf.year : state.year;
+    var targetYear = gf && gf.year != null ? Number(gf.year) : state.year;
     if (!targetYear && years.length) {
       targetYear = years[years.length - 1];
     }

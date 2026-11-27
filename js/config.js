@@ -17,6 +17,21 @@
   var SEVEN_BRANDS = ['APPLE', 'SAMSUNG', 'HUAWEI', 'OPPO', 'VIVO', 'XIAOMI', 'INFINIX'];
   var RUNRATE_CATEGORIES = ['HP', 'TABLET', 'WEARABLE', 'LAPTOP'];
 
+  // Item 7 (Section 6 Weekly): Significant week-over-week change thresholds.
+  // A mover is flagged "Signifikan" when |% change| >= pctMin AND |absolute delta| >= absMin
+  // (or when a newly appearing "baru" item has current week Net >= absMin).
+  var WEEKLY_SIGNIFICANT_THRESHOLDS = {
+    pctMin: 25,
+    skuAbsMin: 20000000,       // Rp 20 Jt
+    brandAbsMin: 50000000,     // Rp 50 Jt
+    storeAbsMin: 50000000,     // Rp 50 Jt
+    salesmanAbsMin: 30000000,  // Rp 30 Jt
+    totalPctMin: 15,
+    totalAbsMin: 100000000,    // Rp 100 Jt
+    aspPctMin: 10,
+    aspAbsMin: 500000          // Rp 500 Rb
+  };
+
   var BRAND_COLORS_DARK = {
     APPLE: '#E2E8F0',
     SAMSUNG: '#38BDF8',
@@ -130,6 +145,14 @@
         heatmapDimAxisText: 'rgba(144, 171, 208, 0.42)',
         heatmapLabel: '#F1F6FF',
         heatmapBorder: 'rgba(9, 20, 40, 0.82)',
+        heatmapTotalBg: 'rgba(59, 130, 246, 0.24)',
+        heatmapTotalBorder: 'rgba(124, 192, 255, 0.58)',
+        heatmapTotalText: '#F8FBFF',
+        heatmapAvgBg: 'rgba(148, 163, 184, 0.16)',
+        heatmapAvgBorder: 'rgba(148, 163, 184, 0.38)',
+        heatmapAvgText: '#DCEEFF',
+        heatmapGrandBg: 'rgba(245, 158, 11, 0.24)',
+        heatmapGrandBorder: 'rgba(251, 191, 36, 0.72)',
         piePalette: ['#38BDF8', '#34D399', '#818CF8', '#FBBF24', '#FB7185', '#2DD4BF', '#60A5FA', '#C084FC', '#F97316', '#94A3B8'],
         treemapPalette: ['#2563EB', '#0284C7', '#059669', '#7C3AED', '#E11D48', '#D97706', '#0D9488', '#4F46E5', '#DB2777', '#65A30D'],
         treemapBorder: 'rgba(9, 20, 40, 0.88)',
@@ -176,6 +199,14 @@
       heatmapDimAxisText: 'rgba(81, 102, 132, 0.44)',
       heatmapLabel: '#0F172A',
       heatmapBorder: 'rgba(244, 249, 255, 0.92)',
+      heatmapTotalBg: 'rgba(37, 99, 235, 0.14)',
+      heatmapTotalBorder: 'rgba(37, 99, 235, 0.45)',
+      heatmapTotalText: '#0F172A',
+      heatmapAvgBg: 'rgba(100, 116, 139, 0.12)',
+      heatmapAvgBorder: 'rgba(100, 116, 139, 0.36)',
+      heatmapAvgText: '#1E293B',
+      heatmapGrandBg: 'rgba(217, 119, 6, 0.16)',
+      heatmapGrandBorder: 'rgba(180, 83, 9, 0.62)',
       piePalette: ['#2563EB', '#0D9488', '#6366F1', '#D97706', '#E11D48', '#0284C7', '#7C3AED', '#059669', '#EA580C', '#64748B'],
       treemapPalette: ['#2563EB', '#0284C7', '#0D9488', '#6D28D9', '#BE123C', '#B45309', '#059669', '#4338CA', '#A21CAF', '#4D7C0F'],
       treemapBorder: 'rgba(244, 249, 255, 0.92)',
@@ -262,7 +293,7 @@
     if (pct == null || !Number.isFinite(Number(pct))) return 'none';
     var n = Number(pct);
     if (n < 65) return 'red';
-    if (n <= 90) return 'yellow';
+    if (n < 90) return 'yellow';
     return 'green';
   }
 
@@ -315,6 +346,19 @@
   function formatShortDate(year, month, day) {
     var mName = MONTH_NAMES_ID[month - 1] || String(month);
     return day + ' ' + mName + ' ' + year;
+  }
+
+  function formatShortDateRange(startYmd, endYmd) {
+    if (!startYmd || !endYmd) return '-';
+    var sp = String(startYmd).split('-').map(Number);
+    var ep = String(endYmd).split('-').map(Number);
+    if (sp.length !== 3 || ep.length !== 3) return startYmd + ' - ' + endYmd;
+    var sMon = MONTH_NAMES_ID[sp[1] - 1] || String(sp[1]);
+    var eMon = MONTH_NAMES_ID[ep[1] - 1] || String(ep[1]);
+    if (sp[0] === ep[0]) {
+      return sp[2] + ' ' + sMon + ' - ' + ep[2] + ' ' + eMon + ' ' + ep[0];
+    }
+    return sp[2] + ' ' + sMon + ' ' + sp[0] + ' - ' + ep[2] + ' ' + eMon + ' ' + ep[0];
   }
 
   function formatDateTime(isoStr) {
@@ -490,6 +534,7 @@
     SIDEBAR_STORAGE_KEY: SIDEBAR_STORAGE_KEY,
     SEVEN_BRANDS: SEVEN_BRANDS,
     RUNRATE_CATEGORIES: RUNRATE_CATEGORIES,
+    WEEKLY_SIGNIFICANT_THRESHOLDS: WEEKLY_SIGNIFICANT_THRESHOLDS,
     BRAND_COLORS: BRAND_COLORS,
     MONTH_NAMES_ID: MONTH_NAMES_ID,
     MONTH_FULL_ID: MONTH_FULL_ID,
@@ -514,6 +559,7 @@
     normalizeMonthSelection: normalizeMonthSelection,
     formatSelectedMonthsLabel: formatSelectedMonthsLabel,
     formatShortDate: formatShortDate,
+    formatShortDateRange: formatShortDateRange,
     formatDateTime: formatDateTime,
     formatJenisLabel: formatJenisLabel,
     formatBankLabel: formatBankLabel,

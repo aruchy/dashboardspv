@@ -26,7 +26,7 @@
   function syncFromGlobalFilters(dataset, gf) {
     var cfg = SPVDash.Config;
     var years = dataset.meta.years || [];
-    var targetYear = gf && gf.year != null ? gf.year : state.year;
+    var targetYear = gf && gf.year != null ? Number(gf.year) : state.year;
     if (!targetYear || years.indexOf(targetYear) === -1) {
       targetYear = years.length ? years[years.length - 1] : null;
     }
@@ -363,7 +363,7 @@
       '</svg>';
   }
 
-  // Revision Item 4: Live Searchable Runrate Panels grouped by SKU 2 (HP / TABLET / WEARABLE / LAPTOP)
+  // Runrate Panels grouped by full SKU (HP / TABLET / WEARABLE / LAPTOP)
   function renderSingleRunrateCategory(cat) {
     if (!lastData) return;
     var cfg = SPVDash.Config;
@@ -373,7 +373,8 @@
 
     var matched = q
       ? allRows.filter(function (r) {
-          return r.sku2.toUpperCase().indexOf(q) !== -1 || r.brand.toUpperCase().indexOf(q) !== -1;
+          var skuName = r.sku || r.sku2 || '';
+          return skuName.toUpperCase().indexOf(q) !== -1 || r.brand.toUpperCase().indexOf(q) !== -1;
         })
       : allRows.slice(0, 10);
 
@@ -398,8 +399,8 @@
       tableWrap.hidden = true;
       emptyEl.hidden = false;
       if (q && allRows.length > 0) {
-        if (emptyTitle) emptyTitle.textContent = 'SKU 2 tidak ditemukan';
-        if (emptyDesc) emptyDesc.textContent = 'Tidak ada SKU 2 ' + cat + ' yang cocok dengan "' + rawQuery.trim() + '".';
+        if (emptyTitle) emptyTitle.textContent = 'SKU tidak ditemukan';
+        if (emptyDesc) emptyDesc.textContent = 'Tidak ada SKU ' + cat + ' yang cocok dengan "' + rawQuery.trim() + '".';
       } else {
         if (emptyTitle) emptyTitle.textContent = 'Tidak ada data ' + cat;
         if (emptyDesc) emptyDesc.textContent = 'Filter toko/brand ini tidak memiliki penjualan atau stock ' + cat + '.';
@@ -414,14 +415,15 @@
     var winLabel = (lastData && lastData.sparklineWindowLabel) || '30 hari';
 
     tbody.innerHTML = matched.map(function (r, idx) {
+      var skuName = r.sku || r.sku2 || '-';
       var pillClass = 'days-pill--' + r.status;
       var daysLabel = r.daysLeft == null ? '&infin; / No sales' : r.daysLeft.toFixed(1) + ' hr';
-      var titleInfo = r.sku2 + ' | Terjual periode: ' + cfg.formatNum(r.qtyPeriod) + ' unit | 30 hr: ' + cfg.formatNum(r.spark30dTotal || 0) + ' u';
+      var titleInfo = skuName + ' | Terjual periode: ' + cfg.formatNum(r.qtyPeriod) + ' unit | 30 hr: ' + cfg.formatNum(r.spark30dTotal || 0) + ' u';
       var sparkHtml = buildSparklineSvg(r.spark30d, r.spark30dTotal, winLabel, th);
       return '<tr>' +
         '<td><span class="rank-num' + (!q && idx < 3 ? ' rank-num--top' : '') + '">' + (idx + 1) + '</span></td>' +
         '<td class="sku-cell" title="' + cfg.escapeHtml(titleInfo) + '">' +
-        '  <span class="sku-main">' + cfg.escapeHtml(r.sku2) + '</span>' +
+        '  <span class="sku-main">' + cfg.escapeHtml(skuName) + '</span>' +
         '  <span class="sku-sub tabular-nums">Jual: ' + cfg.formatNum(r.qtyPeriod) + ' u</span>' +
         '</td>' +
         '<td><span class="brand-tag">' + cfg.escapeHtml(r.brand) + '</span></td>' +
@@ -507,7 +509,7 @@
       exportBtn.disabled = true;
       try {
         await SPVDash.Exporter.exportSectionPng(document.getElementById('section-stock'), {
-          title: '3. Stock (Treemap SKU 2 & Runrate)',
+          title: '3. Stock (Treemap SKU 2 & Runrate SKU)',
           filtersText: getFiltersText(),
           updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
           fileName: 'SPV-3-Stock-' + state.year + '.png'

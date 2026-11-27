@@ -21,7 +21,7 @@
   function syncFromGlobalFilters(dataset, gf) {
     var cfg = SPVDash.Config;
     var years = dataset.meta.years || [];
-    var targetYear = gf && gf.year != null ? gf.year : state.year;
+    var targetYear = gf && gf.year != null ? Number(gf.year) : state.year;
     if (!targetYear || years.indexOf(targetYear) === -1) {
       targetYear = years.length ? years[years.length - 1] : null;
     }

@@ -357,48 +357,92 @@
       ? dailyTrend.highestDay.idx
       : (lowActive ? dailyTrend.lowestDay.idx : null);
 
-    var actualLineData = dailyTrend.seriesA.map(function (val, idx) {
-      if (highlightIdx !== null && idx === highlightIdx) {
-        return {
-          value: val,
-          showSymbol: true,
-          symbolSize: 10,
-          itemStyle: {
-            color: highActive ? th.accentEmerald : th.accentRose,
-            borderColor: th.textPrimary,
-            borderWidth: 2
-          }
-        };
-      }
-      return val;
-    });
-
-    var markPointData = [];
-    if (highActive && dailyTrend.highestDay) {
-      markPointData.push({
-        name: 'Tertinggi',
-        coord: [dailyTrend.highestDay.idx, dailyTrend.highestDay.value],
-        value: compactNoRp(dailyTrend.highestDay.value),
-        itemStyle: { color: th.accentEmerald },
-        label: { color: '#061326', fontWeight: 800, fontSize: 10 }
-      });
-    } else if (lowActive && dailyTrend.lowestDay) {
-      markPointData.push({
-        name: 'Terendah',
-        coord: [dailyTrend.lowestDay.idx, dailyTrend.lowestDay.value],
-        value: compactNoRp(dailyTrend.lowestDay.value),
-        itemStyle: { color: th.accentRose },
-        label: { color: '#FFFFFF', fontWeight: 800, fontSize: 10 }
-      });
+    var maxSeriesVal = 0;
+    for (var sIdx = 0; sIdx < dailyTrend.seriesA.length; sIdx++) {
+      if (dailyTrend.seriesA[sIdx] > maxSeriesVal) maxSeriesVal = dailyTrend.seriesA[sIdx];
     }
 
     var totalDays = dailyTrend.days.length;
     var labelInterval = totalDays > 45 ? Math.ceil(totalDays / 10) : (totalDays > 31 ? 2 : 0);
 
+    var highTextColor = th.isDark ? '#34D399' : '#059669';
+    var lowTextColor = th.isDark ? '#FB7185' : '#DC2626';
+    var labelHalo = th.isDark ? 'rgba(12, 26, 50, 0.90)' : 'rgba(255, 255, 255, 0.94)';
+    var dotBorder = th.isDark ? '#0C1A32' : '#FFFFFF';
+
+    function edgeAlignForIdx(idx) {
+      if (idx <= 2) return 'left';
+      if (idx >= totalDays - 3) return 'right';
+      return 'center';
+    }
+
+    var extremePoints = [];
+    if (dailyTrend.highestDay) {
+      var hi = dailyTrend.highestDay;
+      extremePoints.push({
+        name: 'Tertinggi',
+        value: [hi.idx, hi.value],
+        symbolSize: highActive ? 13 : 9,
+        itemStyle: {
+          color: highTextColor,
+          borderColor: highActive ? th.textPrimary : dotBorder,
+          borderWidth: highActive ? 2.5 : 2
+        },
+        label: {
+          show: highActive,
+          position: 'top',
+          distance: 10,
+          align: edgeAlignForIdx(hi.idx),
+          formatter: compactNoRp(hi.value),
+          color: highTextColor,
+          fontSize: 17,
+          fontWeight: 800,
+          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          backgroundColor: 'transparent',
+          borderWidth: 0,
+          padding: 0,
+          textBorderColor: labelHalo,
+          textBorderWidth: 3
+        }
+      });
+    }
+    if (dailyTrend.lowestDay) {
+      var lo = dailyTrend.lowestDay;
+      var sameAsHigh = dailyTrend.highestDay && lo.idx === dailyTrend.highestDay.idx;
+      var lowNearBottom = maxSeriesVal > 0 ? lo.value < maxSeriesVal * 0.22 : true;
+      var lowPos = sameAsHigh ? 'bottom' : (lowNearBottom ? 'top' : 'bottom');
+      extremePoints.push({
+        name: 'Terendah',
+        value: [lo.idx, lo.value],
+        symbolSize: lowActive ? 13 : 9,
+        itemStyle: {
+          color: lowTextColor,
+          borderColor: lowActive ? th.textPrimary : dotBorder,
+          borderWidth: lowActive ? 2.5 : 2
+        },
+        label: {
+          show: lowActive,
+          position: lowPos,
+          distance: 10,
+          align: edgeAlignForIdx(lo.idx),
+          formatter: compactNoRp(lo.value),
+          color: lowTextColor,
+          fontSize: 17,
+          fontWeight: 800,
+          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          backgroundColor: 'transparent',
+          borderWidth: 0,
+          padding: 0,
+          textBorderColor: labelHalo,
+          textBorderWidth: 3
+        }
+      });
+    }
+
     chart.setOption({
       animationDuration: 260,
       animationEasing: 'cubicOut',
-      grid: { left: 12, right: 16, top: 54, bottom: 26, containLabel: true },
+      grid: { left: 12, right: 16, top: 64, bottom: 26, containLabel: true },
       legend: {
         top: 0,
         right: 4,
@@ -425,6 +469,7 @@
           ];
           for (var i = 0; i < params.length; i++) {
             var pr = params[i];
+            if (pr.seriesName === 'Sorotan Ekstrem') continue;
             var val = pr.data && typeof pr.data === 'object' && 'value' in pr.data ? pr.data.value : pr.value;
             var valStr = val == null ? 'Tidak ada data' : cfg.formatIDR(val);
             lines.push(pr.marker + ' ' + cfg.escapeHtml(pr.seriesName) + ': <b>' + valStr + '</b>');
@@ -483,7 +528,7 @@
           },
           itemStyle: {
             color: th.accentCyan,
-            borderColor: th.isDark ? '#0C1A32' : '#FFFFFF',
+            borderColor: dotBorder,
             borderWidth: 1.5
           },
           areaStyle: {
@@ -506,13 +551,7 @@
                   ]
             }
           },
-          markPoint: markPointData.length > 0 ? {
-            symbol: 'roundRect',
-            symbolSize: [64, 24],
-            symbolOffset: [0, -14],
-            data: markPointData
-          } : undefined,
-          data: actualLineData
+          data: dailyTrend.seriesA
         },
         {
           name: 'MA 10 Hari',
@@ -525,6 +564,15 @@
           lineStyle: { width: 1.8, color: th.accentAmber },
           itemStyle: { color: th.accentAmber },
           data: dailyTrend.seriesC
+        },
+        {
+          name: 'Sorotan Ekstrem',
+          type: 'scatter',
+          symbol: 'circle',
+          z: 6,
+          silent: true,
+          tooltip: { show: false },
+          data: extremePoints
         }
       ]
     }, true);
@@ -875,6 +923,7 @@
     var th = cfg.getChartTheme();
     var dom = document.getElementById('chart-s1-radar');
     var emptyEl = document.getElementById('empty-s1-radar');
+    var avgEl = document.getElementById('s1-radar-avg');
     var peakEl = document.getElementById('s1-radar-peak');
     var lowEl = document.getElementById('s1-radar-low');
     if (!dom || !emptyEl) return;
@@ -883,6 +932,7 @@
       SPVDash.Exporter.disposeChart('chart-s1-radar');
       dom.hidden = true;
       emptyEl.hidden = false;
+      if (avgEl) avgEl.hidden = true;
       if (peakEl) peakEl.hidden = true;
       if (lowEl) lowEl.hidden = true;
       return;
@@ -890,6 +940,12 @@
 
     dom.hidden = false;
     emptyEl.hidden = true;
+    var overallAvgAsp = weekdayAsp.overallAvgAsp || 0;
+    if (avgEl) {
+      avgEl.hidden = false;
+      avgEl.textContent = 'Rata-rata: ' + cfg.formatCompactIDR(overallAvgAsp);
+      avgEl.title = 'Rata-rata ASP DEVICE keseluruhan periode: ' + cfg.formatIDR(overallAvgAsp);
+    }
     if (peakEl && weekdayAsp.peakDay) {
       peakEl.hidden = false;
       peakEl.textContent = 'Tertinggi: ' + weekdayAsp.peakDay.label + ' (' + cfg.formatCompactIDR(weekdayAsp.peakDay.asp) + ')';
@@ -901,21 +957,37 @@
 
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-radar');
     var maxAxisVal = weekdayAsp.maxAsp > 0 ? Math.ceil(weekdayAsp.maxAsp * 1.15) : 1;
+    var avgRounded = Math.round(overallAvgAsp);
+    var avgSeriesName = 'Rata-rata ASP (' + cfg.formatCompactIDR(overallAvgAsp) + ')';
 
     chart.setOption({
       animationDuration: 260,
       animationEasing: 'cubicOut',
+      legend: {
+        bottom: 0,
+        left: 'center',
+        itemGap: 14,
+        itemWidth: 16,
+        itemHeight: 8,
+        textStyle: { color: th.textSecondary, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        data: ['ASP per Hari', avgSeriesName]
+      },
       tooltip: {
         trigger: 'item',
         backgroundColor: th.tooltipBg,
         borderColor: th.tooltipBorder,
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif', fontSize: 12 },
         formatter: function () {
-          var lines = ['<strong>Weekday ASP (DEVICE)</strong>'];
+          var lines = [
+            '<strong>Weekday ASP (DEVICE)</strong>',
+            'Rata-rata Keseluruhan: <b>' + cfg.formatIDR(overallAvgAsp) + '</b> (' + cfg.formatNum(weekdayAsp.totalDeviceQty || 0) + ' unit)'
+          ];
           for (var i = 0; i < weekdayAsp.days.length; i++) {
             var d = weekdayAsp.days[i];
+            var diffPct = overallAvgAsp > 0 && d.qty > 0 ? ((d.asp - overallAvgAsp) / overallAvgAsp) * 100 : null;
+            var diffTag = diffPct != null ? ' [' + cfg.formatSignedPct(diffPct) + ' vs avg]' : '';
             lines.push(
-              cfg.escapeHtml(d.fullLabel) + ': <b>' + cfg.formatIDR(d.asp) + '</b> (' +
+              cfg.escapeHtml(d.fullLabel) + ': <b>' + cfg.formatIDR(d.asp) + '</b>' + cfg.escapeHtml(diffTag) + ' (' +
               cfg.formatNum(d.qty) + ' unit | ' + cfg.formatCompactIDR(d.net) + ')'
             );
           }
@@ -923,8 +995,8 @@
         }
       },
       radar: {
-        center: ['50%', '53%'],
-        radius: '68%',
+        center: ['50%', '47%'],
+        radius: '62%',
         splitNumber: 4,
         indicator: weekdayAsp.days.map(function (d) {
           return { name: d.label, max: maxAxisVal };
@@ -942,19 +1014,29 @@
       series: [{
         name: 'Weekday ASP',
         type: 'radar',
-        symbol: 'circle',
-        symbolSize: 6,
-        lineStyle: { width: 2.2, color: th.accentBlue },
-        itemStyle: {
-          color: th.accentBlue,
-          borderColor: th.isDark ? '#0C1A32' : '#FFFFFF',
-          borderWidth: 1.5
-        },
-        areaStyle: { color: th.accentBlueSoft },
-        data: [{
-          value: weekdayAsp.days.map(function (d) { return Math.round(d.asp); }),
-          name: 'ASP DEVICE (Net / Qty)'
-        }]
+        data: [
+          {
+            value: weekdayAsp.days.map(function (d) { return Math.round(d.asp); }),
+            name: 'ASP per Hari',
+            symbol: 'circle',
+            symbolSize: 6,
+            lineStyle: { width: 2.2, color: th.accentBlue },
+            itemStyle: {
+              color: th.accentBlue,
+              borderColor: th.isDark ? '#0C1A32' : '#FFFFFF',
+              borderWidth: 1.5
+            },
+            areaStyle: { color: th.accentBlueSoft }
+          },
+          {
+            value: weekdayAsp.days.map(function () { return avgRounded; }),
+            name: avgSeriesName,
+            symbol: 'none',
+            lineStyle: { width: 2, type: 'dashed', color: th.accentAmber },
+            itemStyle: { color: th.accentAmber },
+            areaStyle: { color: 'transparent' }
+          }
+        ]
       }]
     }, true);
   }
@@ -1102,7 +1184,7 @@
     return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
   }
 
-  // Static Brand Sales Heatmap (all stores alphabetical x 12 months Jan-Dec, neon lamp highlight)
+  // Static Brand Sales Heatmap (all stores alphabetical x 12 months Jan-Dec + Total & Average both ways)
   function renderBrandHeatmapChart(heatmap) {
     var cfg = SPVDash.Config;
     var th = cfg.getChartTheme();
@@ -1130,24 +1212,27 @@
     emptyEl.hidden = true;
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-heatmap');
 
-    // Reverse stores so alphabetical order reads top-to-bottom on ECharts Y axis
+    // Reverse stores so alphabetical order reads top-to-bottom on ECharts Y axis (rows 0..1 reserved for Avg & Total)
     var revStores = heatmap.stores.slice().reverse();
     var storeCount = revStores.length;
     var monthCount = heatmap.months.length;
+    var totalCols = monthCount + 2; // 12 months + Total + Rata-rata
+    var totalRows = storeCount + 2; // Rata-rata + Total + storeCount
 
+    // Scale domain is strictly bounded to regular cells so Totals/Averages never distort the heatmap colors
     var maxV = heatmap.maxVal > 0 ? heatmap.maxVal : 1;
     var plotW = Math.max(240, (dom.clientWidth || 960) - 210);
-    var plotH = Math.max(220, (dom.clientHeight || 430) - 52);
-    var cellW = plotW / Math.max(1, monthCount);
-    var cellH = plotH / Math.max(1, storeCount);
-    var cellFontSize = Math.max(10, Math.min(15, Math.round(Math.min(cellH * 0.42, cellW * 0.19))));
+    var plotH = Math.max(240, (dom.clientHeight || 485) - 52);
+    var cellW = plotW / Math.max(1, totalCols);
+    var cellH = plotH / Math.max(1, totalRows);
+    var cellFontSize = Math.max(8.5, Math.min(13.5, Math.round(Math.min(cellH * 0.40, cellW * 0.18))));
 
     var neonStops = th.heatmapNeonScale || ['#FF2A6D', '#FF7B00', '#FFE600', '#39FF14', '#00F5C4'];
     var dimLabelColor = th.isDark ? 'rgba(203, 213, 225, 0.34)' : 'rgba(51, 65, 85, 0.34)';
     var dimZeroLabelColor = th.isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(100, 116, 139, 0.28)';
 
     var dataPoints = heatmap.cells.map(function (c) {
-      var yRev = (storeCount - 1) - c.yIdx;
+      var yRev = (storeCount - 1 - c.yIdx) + 2;
       var ratio = c.value > 0 ? Math.max(0, Math.min(1, c.value / maxV)) : 0;
       var neon = c.value > 0 ? interpolateNeonColor(ratio, neonStops) : null;
       var cellStyle;
@@ -1202,6 +1287,7 @@
       }
 
       return {
+        cellType: 'data',
         value: [c.xIdx, yRev, c.value],
         qty: c.qty,
         storeName: c.storeName,
@@ -1217,9 +1303,129 @@
       };
     });
 
+    var grand = heatmap.grandSummary || {
+      totalNet: 0,
+      totalQty: 0,
+      yearDataMonthCount: 12,
+      storeCount: storeCount,
+      avgPerMonth: 0,
+      avgPerStore: 0,
+      avgPerCell: 0
+    };
+
+    function makeSummaryCell(x, y, val, opts) {
+      var isTotalKind = opts.kind === 'total';
+      var isGrandKind = opts.kind === 'grand';
+      var activeFlag = opts.isActive !== false;
+      var bg = isGrandKind ? th.heatmapGrandBg : (isTotalKind ? th.heatmapTotalBg : th.heatmapAvgBg);
+      var bdr = isGrandKind ? th.heatmapGrandBorder : (isTotalKind ? th.heatmapTotalBorder : th.heatmapAvgBorder);
+      var txt = isTotalKind || isGrandKind ? th.heatmapTotalText : th.heatmapAvgText;
+      return {
+        cellType: opts.cellType,
+        value: [x, y, val],
+        qty: opts.qty || 0,
+        storeName: opts.storeName || '',
+        monthLabel: opts.monthLabel || '',
+        basisText: opts.basisText || '',
+        hasData: opts.hasData !== false,
+        isActive: activeFlag,
+        itemStyle: {
+          color: bg,
+          borderColor: bdr,
+          borderWidth: isGrandKind ? 2 : 1.4,
+          opacity: activeFlag ? 1 : 0.48,
+          shadowBlur: 0
+        },
+        label: {
+          color: activeFlag ? txt : dimLabelColor,
+          fontWeight: isTotalKind || isGrandKind ? 800 : 700,
+          textShadowBlur: 0
+        }
+      };
+    }
+
+    // Extra columns on the right: Total & Average per store across active months in the year
+    var storeSums = heatmap.storeSummaries || [];
+    for (var ssi = 0; ssi < storeSums.length; ssi++) {
+      var sSum = storeSums[ssi];
+      var yRow = (storeCount - 1 - ssi) + 2;
+      dataPoints.push(makeSummaryCell(monthCount, yRow, sSum.totalNet, {
+        cellType: 'rowTotal',
+        kind: 'total',
+        qty: sSum.totalQty,
+        storeName: sSum.storeName,
+        basisText: 'Total ' + grand.yearDataMonthCount + ' bulan aktif tahun ' + heatmap.year,
+        isActive: sSum.isActive
+      }));
+      dataPoints.push(makeSummaryCell(monthCount + 1, yRow, sSum.avgNet, {
+        cellType: 'rowAvg',
+        kind: 'avg',
+        storeName: sSum.storeName,
+        basisText: 'Rata-rata / bulan (' + grand.yearDataMonthCount + ' bulan data)',
+        isActive: sSum.isActive
+      }));
+    }
+
+    // Extra rows at the bottom: Total (y=1) & Average (y=0) per month across stores
+    var monthSums = heatmap.monthSummaries || [];
+    for (var msi = 0; msi < monthSums.length; msi++) {
+      var mSum = monthSums[msi];
+      dataPoints.push(makeSummaryCell(msi, 1, mSum.totalNet, {
+        cellType: 'colTotal',
+        kind: 'total',
+        qty: mSum.totalQty,
+        monthLabel: mSum.fullLabel,
+        hasData: mSum.hasData,
+        basisText: 'Total ' + storeCount + ' toko (' + mSum.activeStoreCount + ' toko aktif)',
+        isActive: mSum.isActive
+      }));
+      dataPoints.push(makeSummaryCell(msi, 0, mSum.avgNet, {
+        cellType: 'colAvg',
+        kind: 'avg',
+        monthLabel: mSum.fullLabel,
+        hasData: mSum.hasData,
+        basisText: 'Rata-rata across ' + storeCount + ' toko',
+        isActive: mSum.isActive
+      }));
+    }
+
+    // 2x2 Grand Summary cells in bottom-right corner
+    dataPoints.push(makeSummaryCell(monthCount, 1, grand.totalNet, {
+      cellType: 'grandTotal',
+      kind: 'grand',
+      qty: grand.totalQty,
+      monthLabel: 'Tahun ' + heatmap.year,
+      basisText: 'Total seluruh toko & bulan (' + storeCount + ' toko x ' + grand.yearDataMonthCount + ' bulan)',
+      isActive: true
+    }));
+    dataPoints.push(makeSummaryCell(monthCount + 1, 1, grand.avgPerMonth, {
+      cellType: 'grandAvgMonth',
+      kind: 'total',
+      monthLabel: 'Tahun ' + heatmap.year,
+      basisText: 'Rata-rata total bulanan (' + grand.yearDataMonthCount + ' bulan data)',
+      isActive: true
+    }));
+    dataPoints.push(makeSummaryCell(monthCount, 0, grand.avgPerStore, {
+      cellType: 'grandAvgStore',
+      kind: 'avg',
+      monthLabel: 'Tahun ' + heatmap.year,
+      basisText: 'Rata-rata total tahunan per toko (' + storeCount + ' toko)',
+      isActive: true
+    }));
+    dataPoints.push(makeSummaryCell(monthCount + 1, 0, grand.avgPerCell, {
+      cellType: 'grandAvgCell',
+      kind: 'avg',
+      monthLabel: 'Tahun ' + heatmap.year,
+      basisText: 'Rata-rata per toko per bulan (' + (storeCount * grand.yearDataMonthCount) + ' sel data)',
+      isActive: true
+    }));
+
+    var xAxisLabels = heatmap.months.map(function (m) { return m.label; }).concat(['Total', 'Rata-rata']);
+    var yAxisLabels = ['Rata-rata', 'Total'].concat(revStores.map(function (s) { return shortStoreName(s.name); }));
+
     chart.setOption({
       animationDuration: 240,
-      grid: { left: 10, right: 16, top: 14, bottom: 26, containLabel: true },
+      grid: { left: 8, right: 12, top: 10, bottom: 26, containLabel: true },
       tooltip: {
         position: 'top',
         backgroundColor: th.tooltipBg,
@@ -1228,19 +1434,43 @@
         formatter: function (p) {
           var d = p.data || {};
           var val = Array.isArray(d.value) ? d.value[2] : 0;
-          var statusText = d.isActive ? 'Aktif dalam filter' : 'Di luar filter';
-          return [
-            '<strong>' + cfg.escapeHtml(d.storeName || '') + '</strong>',
-            cfg.escapeHtml(d.monthLabel || '') + ' · Brand: <b>' + cfg.escapeHtml(heatmap.brand) + '</b>',
-            'Status: <b>' + statusText + '</b>',
-            'DEVICE Net: <b>' + cfg.formatIDR(val) + '</b>',
-            'DEVICE Qty: <b>' + cfg.formatNum(d.qty || 0) + ' unit</b>'
-          ].join('<br/>');
+          if (d.cellType === 'data') {
+            var statusText = d.isActive ? 'Aktif dalam filter' : 'Di luar filter';
+            return [
+              '<strong>' + cfg.escapeHtml(d.storeName || '') + '</strong>',
+              cfg.escapeHtml(d.monthLabel || '') + ' · Brand: <b>' + cfg.escapeHtml(heatmap.brand) + '</b>',
+              'Status: <b>' + statusText + '</b>',
+              'DEVICE Net: <b>' + cfg.formatIDR(val) + '</b>',
+              'DEVICE Qty: <b>' + cfg.formatNum(d.qty || 0) + ' unit</b>'
+            ].join('<br/>');
+          }
+          var titleMap = {
+            rowTotal: (d.storeName || '') + ' (Total)',
+            rowAvg: (d.storeName || '') + ' (Rata-rata / Bulan)',
+            colTotal: (d.monthLabel || '') + ' (Total Toko)',
+            colAvg: (d.monthLabel || '') + ' (Rata-rata Toko)',
+            grandTotal: 'Grand Total ' + heatmap.brand + ' (' + heatmap.year + ')',
+            grandAvgMonth: 'Rata-rata Total per Bulan (' + heatmap.year + ')',
+            grandAvgStore: 'Rata-rata Total per Toko (' + heatmap.year + ')',
+            grandAvgCell: 'Rata-rata per Toko per Bulan (' + heatmap.year + ')'
+          };
+          var lines = [
+            '<strong>' + cfg.escapeHtml(titleMap[d.cellType] || 'Ringkasan') + '</strong>',
+            'Brand: <b>' + cfg.escapeHtml(heatmap.brand) + '</b>',
+            'DEVICE Net: <b>' + cfg.formatIDR(val) + '</b>'
+          ];
+          if (d.qty > 0 && (d.cellType === 'rowTotal' || d.cellType === 'colTotal' || d.cellType === 'grandTotal')) {
+            lines.push('DEVICE Qty: <b>' + cfg.formatNum(d.qty) + ' unit</b>');
+          }
+          if (d.basisText) {
+            lines.push('<span style="opacity:0.8;font-size:11px;">' + cfg.escapeHtml(d.basisText) + '</span>');
+          }
+          return lines.join('<br/>');
         }
       },
       xAxis: {
         type: 'category',
-        data: heatmap.months.map(function (m) { return m.label; }),
+        data: xAxisLabels,
         splitLine: { show: false },
         splitArea: { show: false },
         axisLine: { lineStyle: { color: th.axisLine } },
@@ -1248,18 +1478,22 @@
         axisLabel: {
           interval: 0,
           formatter: function (val, idx) {
+            if (idx === monthCount) return '{sum|' + val + '}';
+            if (idx === monthCount + 1) return '{avg|' + val + '}';
             var mObj = heatmap.months[idx];
             return (mObj && mObj.isActive ? '{act|' : '{dim|') + val + '}';
           },
           rich: {
             act: { color: th.heatmapActiveAxisText, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            sum: { color: th.accentBlue, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            avg: { color: th.textSecondary, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
           }
         }
       },
       yAxis: {
         type: 'category',
-        data: revStores.map(function (s) { return shortStoreName(s.name); }),
+        data: yAxisLabels,
         splitLine: { show: false },
         splitArea: { show: false },
         axisLine: { lineStyle: { color: th.axisLine } },
@@ -1267,12 +1501,16 @@
         axisLabel: {
           interval: 0,
           formatter: function (val, idx) {
-            var sObj = revStores[idx];
+            if (idx === 1) return '{sum|' + val + '}';
+            if (idx === 0) return '{avg|' + val + '}';
+            var sObj = revStores[idx - 2];
             return (sObj && sObj.isActive ? '{act|' : '{dim|') + val + '}';
           },
           rich: {
             act: { color: th.textPrimary, fontWeight: 700, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            sum: { color: th.accentBlue, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            avg: { color: th.textSecondary, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
           }
         }
       },
@@ -1281,7 +1519,7 @@
         type: 'heatmap',
         data: dataPoints,
         itemStyle: {
-          borderRadius: 7
+          borderRadius: 6
         },
         label: {
           show: true,
@@ -1289,7 +1527,11 @@
           fontSize: cellFontSize,
           fontFamily: 'Plus Jakarta Sans, sans-serif',
           formatter: function (p) {
+            var d = p.data || {};
             var val = Array.isArray(p.value) ? p.value[2] : 0;
+            if ((d.cellType === 'colTotal' || d.cellType === 'colAvg') && d.hasData === false && val === 0) {
+              return '-';
+            }
             return val === 0 ? '-' : compactNoRp(val);
           }
         },

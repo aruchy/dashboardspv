@@ -2,7 +2,7 @@
 <html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200..800&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -582,6 +582,12 @@ a {
   background-color: var(--primary-container);
   color: var(--on-primary-container);
   border-color: var(--primary-border);
+}
+
+.pill-chip--info {
+  background-color: var(--info-bg);
+  color: var(--info);
+  border-color: rgba(56, 189, 248, 0.32);
 }
 
 .pill-group {
@@ -1624,7 +1630,8 @@ a {
 .is-exporting .kpi-card,
 .is-exporting .spotlight-card,
 .is-exporting .dow-summary-card,
-.is-exporting .brand-legend-table-wrap {
+.is-exporting .brand-legend-table-wrap,
+.is-exporting .weekly-narrative-card {
   background: var(--solid-card) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -2238,7 +2245,7 @@ a {
 .chart-box--tall { height: 360px; }
 .chart-box--pie { height: 350px; }
 .chart-box--compact { height: 290px; }
-.chart-box--heatmap { height: 430px; }
+.chart-box--heatmap { height: 485px; }
 .chart-box--treemap { height: 420px; }
 .chart-box--radar { height: 360px; }
 
@@ -2548,7 +2555,7 @@ a {
 }
 
 .two-col-grid .sku-cell {
-  max-width: 118px;
+  max-width: 172px;
 }
 
 .spark-col {
@@ -2750,6 +2757,306 @@ a {
 [data-theme="light"] .ach-pct-text--red { color: #B91C1C; }
 [data-theme="light"] .ach-pct-text--yellow { color: #92400E; }
 [data-theme="light"] .ach-pct-text--green { color: #047857; }
+
+/* Clickable Achievement Tier Filters (Item 3) */
+.tier-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--glass-input);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              box-shadow var(--dur-fast) var(--ease-smooth);
+}
+
+.tier-filter-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--glass-card-hover);
+  border-color: var(--border-strong);
+}
+
+.tier-filter-btn:focus-visible,
+.ach-tier-inline-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tier-filter-btn--green {
+  background-color: var(--success-bg);
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.30);
+}
+
+.tier-filter-btn--yellow {
+  background-color: var(--warning-bg);
+  color: var(--warning);
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+.tier-filter-btn--red {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border-color: rgba(251, 113, 133, 0.32);
+}
+
+.tier-filter-btn.is-active {
+  color: var(--text-on-primary);
+  background-color: var(--primary-solid);
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.tier-filter-btn--green.is-active {
+  background-color: #059669;
+  color: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.42);
+}
+
+.tier-filter-btn--yellow.is-active {
+  background-color: #D97706;
+  color: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.42);
+}
+
+.tier-filter-btn--red.is-active {
+  background-color: #E11D48;
+  color: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.42);
+}
+
+.tier-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tier-dot--green { background-color: #34D399; }
+.tier-dot--yellow { background-color: #FBBF24; }
+.tier-dot--red { background-color: #FB7185; }
+
+.tier-filter-btn.is-active .tier-dot {
+  background-color: #FFFFFF;
+}
+
+.ach-tier-inline-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  padding: 2px 6px 2px 4px;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth);
+}
+
+.ach-tier-inline-btn:hover {
+  background-color: var(--glass-input);
+  border-color: var(--border-subtle);
+}
+
+.ach-tier-inline-btn.is-active {
+  background-color: var(--primary-container);
+  border-color: var(--primary-border);
+}
+
+/* Section 6: Weekly Analysis (WoW) */
+.weekly-period-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+}
+
+.weekly-period-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.weekly-period-vs {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.weekly-threshold-note {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.weekly-narrative-card {
+  padding: 16px 20px;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--primary);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular);
+}
+
+.weekly-narrative-title {
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.weekly-narrative-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.weekly-mover-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+.wow-change-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.wow-arrow {
+  font-size: 0.76rem;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.wow-arrow--up { color: var(--success); }
+.wow-arrow--down { color: var(--danger); }
+.wow-arrow--flat { color: var(--text-muted); }
+
+.wow-delta--up { color: var(--success); font-weight: 700; }
+.wow-delta--down { color: var(--danger); font-weight: 700; }
+
+.wow-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 800;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.wow-chip--up {
+  background-color: var(--success-bg);
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.30);
+}
+
+.wow-chip--down {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border-color: rgba(251, 113, 133, 0.30);
+}
+
+.wow-chip--new {
+  background-color: var(--info-bg);
+  color: var(--info);
+  border-color: rgba(56, 189, 248, 0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.wow-chip--flat {
+  background-color: var(--glass-input);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+.sig-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sig-badge--up {
+  background-color: rgba(16, 185, 129, 0.22);
+  color: #34D399;
+  border: 1px solid rgba(52, 211, 153, 0.50);
+}
+
+.sig-badge--down {
+  background-color: rgba(244, 63, 94, 0.22);
+  color: #FB7185;
+  border: 1px solid rgba(251, 113, 133, 0.50);
+}
+
+[data-theme="light"] .sig-badge--up {
+  background-color: rgba(13, 148, 136, 0.16);
+  color: #0F766E;
+  border-color: rgba(13, 148, 136, 0.42);
+}
+
+[data-theme="light"] .sig-badge--down {
+  background-color: rgba(225, 29, 72, 0.14);
+  color: #BE123C;
+  border-color: rgba(225, 29, 72, 0.38);
+}
+
+.wow-row--sig-up td:first-child {
+  box-shadow: inset 3px 0 0 var(--success);
+}
+
+.wow-row--sig-down td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.wow-kpi-delta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
 
 .brand-tag {
   display: inline-block;
@@ -3314,9 +3621,15 @@ a {
   .chart-box { height: 270px; }
   .chart-box--tall { height: 320px; }
   .chart-box--pie { height: 300px; }
-  .chart-box--heatmap { height: 330px; }
+  .chart-box--heatmap { height: 390px; }
   .chart-box--treemap { height: 350px; }
   .chart-box--radar { height: 300px; }
+
+  .weekly-period-bar,
+  .weekly-mover-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 
   #toast-root {
     left: 12px;
@@ -3585,6 +3898,10 @@ a {
         <a href="#section-payment" class="sidebar-link" title="5. Payment">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
           <span class="sidebar-link-text">5. Payment</span>
+        </a>
+        <a href="#section-weekly" class="sidebar-link" title="6. Weekly">
+          <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m8 15 3-2 3 2 3-3"/></svg>
+          <span class="sidebar-link-text">6. Weekly</span>
         </a>
       </nav>
 
@@ -3982,6 +4299,7 @@ a {
                     <p class="chart-subtitle">Average Selling Price (DEVICE Net / DEVICE Qty) per hari mengikuti filter aktif</p>
                   </div>
                   <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <span id="s1-radar-avg" class="pill-chip pill-chip--info tabular-nums" hidden>-</span>
                     <span id="s1-radar-peak" class="pill-chip pill-chip--positive tabular-nums" hidden>-</span>
                     <span id="s1-radar-low" class="pill-chip pill-chip--amber tabular-nums" hidden>-</span>
                   </div>
@@ -4027,7 +4345,7 @@ a {
                 <div class="chart-card-head">
                   <div>
                     <h3 class="chart-title">Brand Sales Heatmap per Toko (DEVICE Net)</h3>
-                    <p class="chart-subtitle">Matriks statis seluruh toko &amp; bulan (Jan-Des): sel menyala neon untuk filter aktif, redup di luar filter</p>
+                    <p class="chart-subtitle">Matriks seluruh toko &amp; bulan (Jan-Des) beserta Total dan Rata-rata dua arah: menyala untuk filter aktif, redup di luar filter</p>
                   </div>
                   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                     <span id="s1-hm-total-badge" class="pill-chip pill-chip--amber tabular-nums">-</span>
@@ -4278,9 +4596,9 @@ a {
               <div id="s3-unpriced-footnote" class="unpriced-footnote tabular-nums">-</div>
             </article>
 
-            <!-- Item 8: 4 Searchable SKU 2 Runrate Panels + 30-Day Sparklines -->
+            <!-- Item 1: 4 Searchable SKU Runrate Panels + 30-Day Sparklines -->
             <div class="runrate-header-bar">
-              <h3 class="runrate-title">Stock Runrate per Kategori (Basis SKU 2 &amp; QTY)</h3>
+              <h3 class="runrate-title">Stock Runrate per Kategori (Basis SKU &amp; QTY)</h3>
               <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                 <span id="s3-sparkline-window" class="runrate-meta tabular-nums">-</span>
                 <span id="s3-runrate-window" class="runrate-meta tabular-nums">-</span>
@@ -4293,15 +4611,15 @@ a {
                 <div class="chart-card-head">
                   <div>
                     <h4 class="chart-title">HP</h4>
-                    <p class="chart-subtitle">Top SKU 2 HP (ketik untuk cari seluruh model HP)</p>
+                    <p class="chart-subtitle">Top SKU HP (ketik untuk cari seluruh SKU HP)</p>
                   </div>
                   <span id="s3-count-HP" class="pill-chip tabular-nums">-</span>
                 </div>
                 <div class="panel-search-row no-export">
-                  <label for="s3-search-HP" class="sr-only">Cari SKU 2 HP</label>
+                  <label for="s3-search-HP" class="sr-only">Cari SKU HP</label>
                   <div class="panel-search-wrap">
                     <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                    <input type="search" id="s3-search-HP" class="input panel-search-input" placeholder="Cari SKU 2 HP...">
+                    <input type="search" id="s3-search-HP" class="input panel-search-input" placeholder="Cari SKU HP...">
                     <button type="button" id="s3-clear-HP" class="panel-search-clear" aria-label="Hapus pencarian HP" hidden>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
@@ -4312,7 +4630,7 @@ a {
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>SKU 2</th>
+                        <th>SKU</th>
                         <th>Brand</th>
                         <th class="spark-col">Tren 30 Hr</th>
                         <th class="num">Stock</th>
@@ -4334,15 +4652,15 @@ a {
                 <div class="chart-card-head">
                   <div>
                     <h4 class="chart-title">TABLET</h4>
-                    <p class="chart-subtitle">Top SKU 2 TABLET (ketik untuk cari seluruh model TABLET)</p>
+                    <p class="chart-subtitle">Top SKU TABLET (ketik untuk cari seluruh SKU TABLET)</p>
                   </div>
                   <span id="s3-count-TABLET" class="pill-chip tabular-nums">-</span>
                 </div>
                 <div class="panel-search-row no-export">
-                  <label for="s3-search-TABLET" class="sr-only">Cari SKU 2 TABLET</label>
+                  <label for="s3-search-TABLET" class="sr-only">Cari SKU TABLET</label>
                   <div class="panel-search-wrap">
                     <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                    <input type="search" id="s3-search-TABLET" class="input panel-search-input" placeholder="Cari SKU 2 TABLET...">
+                    <input type="search" id="s3-search-TABLET" class="input panel-search-input" placeholder="Cari SKU TABLET...">
                     <button type="button" id="s3-clear-TABLET" class="panel-search-clear" aria-label="Hapus pencarian TABLET" hidden>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
@@ -4353,7 +4671,7 @@ a {
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>SKU 2</th>
+                        <th>SKU</th>
                         <th>Brand</th>
                         <th class="spark-col">Tren 30 Hr</th>
                         <th class="num">Stock</th>
@@ -4375,15 +4693,15 @@ a {
                 <div class="chart-card-head">
                   <div>
                     <h4 class="chart-title">WEARABLE</h4>
-                    <p class="chart-subtitle">Top SKU 2 WEARABLE (ketik untuk cari seluruh model WEARABLE)</p>
+                    <p class="chart-subtitle">Top SKU WEARABLE (ketik untuk cari seluruh SKU WEARABLE)</p>
                   </div>
                   <span id="s3-count-WEARABLE" class="pill-chip tabular-nums">-</span>
                 </div>
                 <div class="panel-search-row no-export">
-                  <label for="s3-search-WEARABLE" class="sr-only">Cari SKU 2 WEARABLE</label>
+                  <label for="s3-search-WEARABLE" class="sr-only">Cari SKU WEARABLE</label>
                   <div class="panel-search-wrap">
                     <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                    <input type="search" id="s3-search-WEARABLE" class="input panel-search-input" placeholder="Cari SKU 2 WEARABLE...">
+                    <input type="search" id="s3-search-WEARABLE" class="input panel-search-input" placeholder="Cari SKU WEARABLE...">
                     <button type="button" id="s3-clear-WEARABLE" class="panel-search-clear" aria-label="Hapus pencarian WEARABLE" hidden>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
@@ -4394,7 +4712,7 @@ a {
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>SKU 2</th>
+                        <th>SKU</th>
                         <th>Brand</th>
                         <th class="spark-col">Tren 30 Hr</th>
                         <th class="num">Stock</th>
@@ -4416,15 +4734,15 @@ a {
                 <div class="chart-card-head">
                   <div>
                     <h4 class="chart-title">LAPTOP</h4>
-                    <p class="chart-subtitle">Top SKU 2 LAPTOP (ketik untuk cari seluruh model LAPTOP)</p>
+                    <p class="chart-subtitle">Top SKU LAPTOP (ketik untuk cari seluruh SKU LAPTOP)</p>
                   </div>
                   <span id="s3-count-LAPTOP" class="pill-chip tabular-nums">-</span>
                 </div>
                 <div class="panel-search-row no-export">
-                  <label for="s3-search-LAPTOP" class="sr-only">Cari SKU 2 LAPTOP</label>
+                  <label for="s3-search-LAPTOP" class="sr-only">Cari SKU LAPTOP</label>
                   <div class="panel-search-wrap">
                     <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                    <input type="search" id="s3-search-LAPTOP" class="input panel-search-input" placeholder="Cari SKU 2 LAPTOP...">
+                    <input type="search" id="s3-search-LAPTOP" class="input panel-search-input" placeholder="Cari SKU LAPTOP...">
                     <button type="button" id="s3-clear-LAPTOP" class="panel-search-clear" aria-label="Hapus pencarian LAPTOP" hidden>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
@@ -4435,7 +4753,7 @@ a {
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>SKU 2</th>
+                        <th>SKU</th>
                         <th>Brand</th>
                         <th class="spark-col">Tren 30 Hr</th>
                         <th class="num">Stock</th>
@@ -4566,9 +4884,9 @@ a {
               <div class="chart-card-head">
                 <div>
                   <h3 class="chart-title">Achievement by Salesman</h3>
-                  <p class="chart-subtitle">Target = Total Target toko dibagi jumlah salesman aktif pada bulan tersebut (mengikuti Filter Global: Tahun, Bulan, Toko)</p>
+                  <p class="chart-subtitle">Target = Total Target toko dibagi jumlah salesman aktif pada bulan tersebut (mengikuti Filter Global; klik tier untuk filter)</p>
                 </div>
-                <div id="s4-ach-summary-pills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+                <div id="s4-ach-summary-pills" role="group" aria-label="Filter tier achievement" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
               </div>
               <div id="s4-ach-table-wrap" class="data-table-wrap data-table-wrap--scroll10">
                 <table id="s4-ach-table" class="data-table">
@@ -4738,6 +5056,235 @@ a {
               <span class="export-footer-exported">-</span>
             </div>
           </section>
+
+          <!-- ================================================================
+               SECTION 6: WEEKLY ANALYSIS (WEEK-OVER-WEEK, MON-SUN)
+               ================================================================ -->
+          <section id="section-weekly" class="dash-section reveal-section" data-export-section aria-labelledby="s6-heading">
+            <div class="export-banner">
+              <h2 class="export-banner-title">6. Weekly</h2>
+              <span class="export-banner-filters">-</span>
+            </div>
+
+            <header class="section-header">
+              <div class="section-heading-group">
+                <span class="section-kicker">SECTION 6</span>
+                <h2 id="s6-heading" class="section-title">Weekly</h2>
+                <p class="section-desc">Analisis perubahan minggu ke minggu (Senin sampai Minggu): SKU, brand, toko, salesman, dan ASP DEVICE.</p>
+              </div>
+              <div class="section-controls-wrap no-export">
+                <button type="button" id="export-s6-btn" class="btn btn--export">Export PNG</button>
+              </div>
+            </header>
+
+            <div class="weekly-period-bar">
+              <div class="weekly-period-pills">
+                <span>Pekan Ini:</span>
+                <span id="s6-curr-range" class="pill-chip pill-chip--amber tabular-nums">-</span>
+                <span class="weekly-period-vs">vs Pekan Lalu:</span>
+                <span id="s6-prev-range" class="pill-chip tabular-nums">-</span>
+                <span id="s6-fallback-badge" class="pill-chip pill-chip--info" hidden>-</span>
+              </div>
+              <span id="s6-threshold-note" class="weekly-threshold-note tabular-nums">-</span>
+            </div>
+
+            <div id="s6-empty" class="empty-state" hidden>
+              <p class="empty-state-title">Data mingguan belum cukup</p>
+              <p class="empty-state-desc">Minimal diperlukan 2 pekan kalender untuk menampilkan perbandingan minggu ke minggu.</p>
+            </div>
+
+            <div id="s6-body">
+              <div class="kpi-grid kpi-grid--4" style="margin-bottom:16px;">
+                <div class="kpi-card kpi-card--featured">
+                  <div class="kpi-head">
+                    <span class="kpi-label">Total Net Pekan Ini</span>
+                    <span class="kpi-dot kpi-dot--amber" aria-hidden="true"></span>
+                  </div>
+                  <div id="s6-kpi-net" class="kpi-value tabular-nums">Rp 0</div>
+                  <div id="s6-kpi-net-chip" class="wow-kpi-delta-row"></div>
+                  <span id="s6-kpi-net-sub" class="kpi-sub tabular-nums">-</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-head">
+                    <span class="kpi-label">ASP DEVICE Mingguan</span>
+                    <span class="kpi-dot kpi-dot--cyan" aria-hidden="true"></span>
+                  </div>
+                  <div id="s6-kpi-asp" class="kpi-value tabular-nums">Rp 0</div>
+                  <div id="s6-kpi-asp-chip" class="wow-kpi-delta-row"></div>
+                  <span id="s6-kpi-asp-sub" class="kpi-sub tabular-nums">-</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-head">
+                    <span class="kpi-label">Volume DEVICE</span>
+                    <span class="kpi-dot kpi-dot--emerald" aria-hidden="true"></span>
+                  </div>
+                  <div id="s6-kpi-qty" class="kpi-value tabular-nums">0 unit</div>
+                  <div id="s6-kpi-qty-chip" class="wow-kpi-delta-row"></div>
+                  <span id="s6-kpi-qty-sub" class="kpi-sub tabular-nums">-</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-head">
+                    <span class="kpi-label">Pergerakan Signifikan</span>
+                    <span class="kpi-dot kpi-dot--violet" aria-hidden="true"></span>
+                  </div>
+                  <div id="s6-kpi-sig" class="kpi-value tabular-nums">0 item</div>
+                  <span id="s6-kpi-sig-sub" class="kpi-sub tabular-nums">-</span>
+                </div>
+              </div>
+
+              <div class="weekly-narrative-card">
+                <h3 class="weekly-narrative-title">Ringkasan Analisis Mingguan</h3>
+                <ul id="s6-narrative-list" class="weekly-narrative-list"></ul>
+              </div>
+
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Perbandingan DEVICE Net per Brand (Pekan Lalu vs Pekan Ini)</h3>
+                    <p class="chart-subtitle">Label persentase di atas batang menunjukkan perubahan mingguan per brand</p>
+                  </div>
+                </div>
+                <div id="chart-s6-brand-wow" class="chart-box chart-box--compact" data-chart-id="chart-s6-brand-wow"></div>
+                <div id="empty-s6-brand-wow" class="empty-state" hidden>
+                  <p class="empty-state-title">Penjualan DEVICE brand kosong</p>
+                  <p class="empty-state-desc">Tidak ada transaksi DEVICE pada kedua pekan pembanding.</p>
+                </div>
+              </article>
+
+              <div class="weekly-mover-toolbar">
+                <h3 class="runrate-title">Rincian Penggerak Mingguan (Naik / Turun)</h3>
+                <div id="s6-mover-filter-group" class="pill-group no-export" role="group" aria-label="Filter arah perubahan mingguan">
+                  <button type="button" class="pill-btn is-active" data-s6-filter="ALL" aria-pressed="true">Semua</button>
+                  <button type="button" class="pill-btn" data-s6-filter="UP" aria-pressed="false">Naik &#9650;</button>
+                  <button type="button" class="pill-btn" data-s6-filter="DOWN" aria-pressed="false">Turun &#9660;</button>
+                  <button type="button" class="pill-btn" data-s6-filter="SIG" aria-pressed="false">Signifikan</button>
+                </div>
+              </div>
+
+              <div class="two-col-grid">
+                <!-- SKU Movers -->
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h4 class="chart-title">Top Movers SKU (DEVICE)</h4>
+                      <p class="chart-subtitle">Perubahan Net DEVICE per model dibandingkan pekan sebelumnya</p>
+                    </div>
+                    <span id="s6-count-sku" class="pill-chip tabular-nums">-</span>
+                  </div>
+                  <div id="s6-table-wrap-sku" class="data-table-wrap data-table-wrap--scroll10">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>SKU</th>
+                          <th class="num">Pekan Lalu</th>
+                          <th class="num">Pekan Ini</th>
+                          <th class="num">Selisih</th>
+                          <th class="num">Perubahan</th>
+                        </tr>
+                      </thead>
+                      <tbody id="s6-tbody-sku"></tbody>
+                    </table>
+                  </div>
+                  <div id="s6-empty-sku" class="empty-state" hidden>
+                    <p class="empty-state-title">Tidak ada mover SKU</p>
+                    <p class="empty-state-desc">Tidak ada SKU yang cocok dengan filter arah saat ini.</p>
+                  </div>
+                </article>
+
+                <!-- Brand Movers -->
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h4 class="chart-title">Perubahan Brand (DEVICE)</h4>
+                      <p class="chart-subtitle">Perbandingan Net DEVICE tiap brand antar pekan</p>
+                    </div>
+                    <span id="s6-count-brand" class="pill-chip tabular-nums">-</span>
+                  </div>
+                  <div id="s6-table-wrap-brand" class="data-table-wrap data-table-wrap--scroll10">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Brand</th>
+                          <th class="num">Pekan Lalu</th>
+                          <th class="num">Pekan Ini</th>
+                          <th class="num">Selisih</th>
+                          <th class="num">Perubahan</th>
+                        </tr>
+                      </thead>
+                      <tbody id="s6-tbody-brand"></tbody>
+                    </table>
+                  </div>
+                  <div id="s6-empty-brand" class="empty-state" hidden>
+                    <p class="empty-state-title">Tidak ada mover brand</p>
+                    <p class="empty-state-desc">Tidak ada brand yang cocok dengan filter arah saat ini.</p>
+                  </div>
+                </article>
+
+                <!-- Store Movers -->
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h4 class="chart-title">Perubahan Toko (Total Net)</h4>
+                      <p class="chart-subtitle">Perbandingan Total Net seluruh toko atau toko terpilih</p>
+                    </div>
+                    <span id="s6-count-store" class="pill-chip tabular-nums">-</span>
+                  </div>
+                  <div id="s6-table-wrap-store" class="data-table-wrap data-table-wrap--scroll10">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Toko</th>
+                          <th class="num">Pekan Lalu</th>
+                          <th class="num">Pekan Ini</th>
+                          <th class="num">Selisih</th>
+                          <th class="num">Perubahan</th>
+                        </tr>
+                      </thead>
+                      <tbody id="s6-tbody-store"></tbody>
+                    </table>
+                  </div>
+                  <div id="s6-empty-store" class="empty-state" hidden>
+                    <p class="empty-state-title">Tidak ada mover toko</p>
+                    <p class="empty-state-desc">Tidak ada toko yang cocok dengan filter arah saat ini.</p>
+                  </div>
+                </article>
+
+                <!-- Salesman Movers -->
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h4 class="chart-title">Perubahan Salesman (Total Net)</h4>
+                      <p class="chart-subtitle">Top penggerak Total Net per salesman antar pekan</p>
+                    </div>
+                    <span id="s6-count-salesman" class="pill-chip tabular-nums">-</span>
+                  </div>
+                  <div id="s6-table-wrap-salesman" class="data-table-wrap data-table-wrap--scroll10">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Salesman</th>
+                          <th class="num">Pekan Lalu</th>
+                          <th class="num">Pekan Ini</th>
+                          <th class="num">Selisih</th>
+                          <th class="num">Perubahan</th>
+                        </tr>
+                      </thead>
+                      <tbody id="s6-tbody-salesman"></tbody>
+                    </table>
+                  </div>
+                  <div id="s6-empty-salesman" class="empty-state" hidden>
+                    <p class="empty-state-title">Tidak ada mover salesman</p>
+                    <p class="empty-state-desc">Tidak ada salesman yang cocok dengan filter arah saat ini.</p>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            <div class="export-footer">
+              <span class="export-footer-updated">-</span>
+              <span class="export-footer-exported">-</span>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -4769,6 +5316,7 @@ a {
   <script defer src="./js/section3.js"></script>
   <script defer src="./js/section4.js"></script>
   <script defer src="./js/section5.js"></script>
+  <script defer src="./js/section6.js"></script>
   <script defer src="./js/app.js"></script>
 </body>
 </html>

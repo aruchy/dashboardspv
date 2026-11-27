@@ -50,6 +50,23 @@
     return y + '-' + pad2(m) + '-' + pad2(d);
   }
 
+  function getCalendarWeekInfo(utcMs) {
+    var dow = (new Date(utcMs).getUTCDay() + 6) % 7; // 0=Mon..6=Sun
+    var monMs = utcMs - dow * 86400000;
+    var sunMs = monMs + 6 * 86400000;
+    var monDt = new Date(monMs);
+    var sunDt = new Date(sunMs);
+    var startYmd = formatYmd(monDt.getUTCFullYear(), monDt.getUTCMonth() + 1, monDt.getUTCDate());
+    var endYmd = formatYmd(sunDt.getUTCFullYear(), sunDt.getUTCMonth() + 1, sunDt.getUTCDate());
+    return {
+      key: startYmd,
+      startYmd: startYmd,
+      endYmd: endYmd,
+      startMs: monMs,
+      endMs: sunMs
+    };
+  }
+
   function formatJenisLabel(raw) {
     var s = cleanDisplay(raw);
     if (!s) return '(Kosong)';
@@ -944,13 +961,35 @@
     var monthVasBrandMap = Object.create(null);
     var monthDowDevMap = Object.create(null);
     var monthSkuMap = Object.create(null);
-    var monthSku2Map = Object.create(null);
-    var dailySku2Map = Object.create(null);
+    var dailySkuMap = Object.create(null);
     var salesmanSku2Map = Object.create(null);
+    var weekList = [];
+    var weekMap = Object.create(null);
+    function getOrCreateWeek(utcMs) {
+      var info = getCalendarWeekInfo(utcMs);
+      var id = weekMap[info.key];
+      if (id === undefined) {
+        id = weekList.length;
+        weekMap[info.key] = id;
+        weekList.push({
+          id: id,
+          key: info.key,
+          startYmd: info.startYmd,
+          endYmd: info.endYmd,
+          startMs: info.startMs,
+          endMs: info.endMs
+        });
+      }
+      return id;
+    }
+    var weeklyStoreMap = Object.create(null);
+    var weeklyBrandMap = Object.create(null);
+    var weeklySkuMap = Object.create(null);
+    var weeklySalesmanMap = Object.create(null);
     var yearsSet = Object.create(null);
     var monthsByYearSet = Object.create(null);
     var deviceCat2Set = Object.create(null);
-    var deviceDateSku2Records = [];
+    var deviceDateSkuRecords = [];
     var devOrdersMap = Object.create(null);
     var totalDeviceRowsForJoin = 0;
 
@@ -1049,9 +1088,32 @@
       dAgg[5] += qty;
       dAgg[6] += 1;
 
+      // Weekly (Monday-Sunday) cubes for Section 6
+      var weekId = getOrCreateWeek(dt.utcMs);
+      var wsKey = weekId + '|' + dt.y + '|' + dt.m + '|' + storeId;
+      var wsAgg = weeklyStoreMap[wsKey];
+      if (!wsAgg) {
+        wsAgg = [weekId, dt.y, dt.m, storeId, 0, 0, 0, 0, 0];
+        weeklyStoreMap[wsKey] = wsAgg;
+      }
+      wsAgg[4] += net;
+      wsAgg[5] += qty;
+      wsAgg[6] += 1;
+
+      var wsmKey = weekId + '|' + dt.y + '|' + dt.m + '|' + storeId + '|' + salesmanId;
+      var wsmAgg = weeklySalesmanMap[wsmKey];
+      if (!wsmAgg) {
+        wsmAgg = [weekId, dt.y, dt.m, storeId, salesmanId, 0, 0];
+        weeklySalesmanMap[wsmKey] = wsmAgg;
+      }
+      wsmAgg[5] += net;
+      wsmAgg[6] += qty;
+
       if (cat3Code === 0) {
         dAgg[7] += qty;
         dAgg[8] += net;
+        wsAgg[7] += net;
+        wsAgg[8] += qty;
         if (cat2) deviceCat2Set[cat2] = true;
 
         var utcDow = (new Date(dt.utcMs).getUTCDay() + 6) % 7; // 0=Mon..6=Sun
@@ -1082,12 +1144,22 @@
           }
           mbcAgg[5] += net;
           mbcAgg[6] += qty;
+
+          var wbKey = weekId + '|' + dt.y + '|' + dt.m + '|' + storeId + '|' + brandId;
+          var wbAgg = weeklyBrandMap[wbKey];
+          if (!wbAgg) {
+            wbAgg = [weekId, dt.y, dt.m, storeId, brandId, 0, 0];
+            weeklyBrandMap[wbKey] = wbAgg;
+          }
+          wbAgg[5] += net;
+          wbAgg[6] += qty;
         }
 
+        var skuId = -1;
         if (skuMissing) {
           missingSkuDeviceCount++;
         } else {
-          var skuId = getOrCreateSku(rawSku, brandId, cat2);
+          skuId = getOrCreateSku(rawSku, brandId, cat2);
           skuList[skuId].hasSalesRow = true;
           skuList[skuId].totalNet += net;
           skuList[skuId].totalQty += qty;
@@ -1102,27 +1174,39 @@
           msAgg[7] += net;
         }
 
+        var devSku2Id = -1;
         if (sku2Missing) {
           missingSku2DeviceCount++;
         } else {
-          var devSku2Id = getOrCreateSku2(rawSku2, brandId, cat2);
-          var ms2Key = dt.y + '|' + dt.m + '|' + storeId + '|' + brandId + '|' + cat2 + '|' + devSku2Id;
-          var ms2Agg = monthSku2Map[ms2Key];
-          if (!ms2Agg) {
-            ms2Agg = [dt.y, dt.m, storeId, brandId, cat2, devSku2Id, 0];
-            monthSku2Map[ms2Key] = ms2Agg;
-          }
-          ms2Agg[6] += qty;
+          devSku2Id = getOrCreateSku2(rawSku2, brandId, cat2);
+        }
 
-          var ds2Key = dt.y + '|' + dt.m + '|' + dt.d + '|' + storeId + '|' + brandId + '|' + cat2 + '|' + devSku2Id;
-          var ds2Agg = dailySku2Map[ds2Key];
-          if (!ds2Agg) {
-            ds2Agg = [dt.y, dt.m, dt.d, storeId, brandId, cat2, devSku2Id, 0];
-            dailySku2Map[ds2Key] = ds2Agg;
+        // Section 3 Runrate & 30d sparkline on full SKU basis (fallback to SKU 2 only if SKU missing)
+        var rrSkuId = skuId !== -1 ? skuId : (!sku2Missing ? getOrCreateSku(rawSku2, brandId, cat2) : -1);
+        if (rrSkuId !== -1) {
+          var dsKey = dt.y + '|' + dt.m + '|' + dt.d + '|' + storeId + '|' + brandId + '|' + cat2 + '|' + rrSkuId;
+          var dsAgg = dailySkuMap[dsKey];
+          if (!dsAgg) {
+            dsAgg = [dt.y, dt.m, dt.d, storeId, brandId, cat2, rrSkuId, 0];
+            dailySkuMap[dsKey] = dsAgg;
           }
-          ds2Agg[7] += qty;
+          dsAgg[7] += qty;
 
-          deviceDateSku2Records.push(dt.utcMs, storeId, brandId, cat2, devSku2Id, qty);
+          deviceDateSkuRecords.push(dt.utcMs, storeId, brandId, cat2, rrSkuId, qty);
+        }
+
+        // Section 6 Weekly SKU movers (SKU 2 on new master, fallback to full SKU if SKU 2 missing / old master)
+        if (devSku2Id !== -1 || skuId !== -1) {
+          var wIsFallback = devSku2Id !== -1 ? 0 : 1;
+          var wRefId = devSku2Id !== -1 ? devSku2Id : skuId;
+          var wkSkuKey = weekId + '|' + dt.y + '|' + dt.m + '|' + storeId + '|' + brandId + '|' + wIsFallback + '|' + wRefId;
+          var wkSkuAgg = weeklySkuMap[wkSkuKey];
+          if (!wkSkuAgg) {
+            wkSkuAgg = [weekId, dt.y, dt.m, storeId, brandId, wRefId, wIsFallback, 0, 0];
+            weeklySkuMap[wkSkuKey] = wkSkuAgg;
+          }
+          wkSkuAgg[7] += net;
+          wkSkuAgg[8] += qty;
         }
       } else if (cat3Code === 1) {
         dAgg[9] += qty;
@@ -1344,7 +1428,7 @@
       }
     }
 
-    emit(93, 'Menghitung runrate 3 bulan terakhir (SKU 2)...');
+    emit(93, 'Menghitung runrate 3 bulan terakhir (SKU)...');
     var runrateWindow = { start: '', end: '', days: 0 };
     var runrateMap = Object.create(null);
     if (Number.isFinite(maxDateMs)) {
@@ -1361,18 +1445,18 @@
         days: Math.max(1, daysInWindow)
       };
 
-      for (var ri = 0; ri < deviceDateSku2Records.length; ri += 6) {
-        var rMs = deviceDateSku2Records[ri];
+      for (var ri = 0; ri < deviceDateSkuRecords.length; ri += 6) {
+        var rMs = deviceDateSkuRecords[ri];
         if (rMs >= startMs && rMs <= maxDateMs) {
-          var rStore = deviceDateSku2Records[ri + 1];
-          var rBrand = deviceDateSku2Records[ri + 2];
-          var rCat2 = deviceDateSku2Records[ri + 3];
-          var rSku2 = deviceDateSku2Records[ri + 4];
-          var rQty = deviceDateSku2Records[ri + 5];
-          var rrKey = rStore + '|' + rBrand + '|' + rCat2 + '|' + rSku2;
+          var rStore = deviceDateSkuRecords[ri + 1];
+          var rBrand = deviceDateSkuRecords[ri + 2];
+          var rCat2 = deviceDateSkuRecords[ri + 3];
+          var rSku = deviceDateSkuRecords[ri + 4];
+          var rQty = deviceDateSkuRecords[ri + 5];
+          var rrKey = rStore + '|' + rBrand + '|' + rCat2 + '|' + rSku;
           var rrAgg = runrateMap[rrKey];
           if (!rrAgg) {
-            rrAgg = [rStore, rBrand, rCat2, rSku2, 0];
+            rrAgg = [rStore, rBrand, rCat2, rSku, 0];
             runrateMap[rrKey] = rrAgg;
           }
           rrAgg[4] += rQty;
@@ -1551,7 +1635,7 @@
     emit(98, 'Menyimpan ringkasan teragregasi...');
 
     return {
-      version: 3,
+      version: 4,
       meta: {
         fileName: fileName || 'Raw_Dashboard_v2.xlsx',
         uploadedAt: new Date().toISOString(),
@@ -1600,10 +1684,14 @@
       salesMonthVasBrand: Object.values(monthVasBrandMap),
       salesMonthDowDev: Object.values(monthDowDevMap),
       salesMonthSku: Object.values(monthSkuMap),
-      salesMonthSku2: Object.values(monthSku2Map),
-      salesDailySku2: Object.values(dailySku2Map),
+      salesDailySku: Object.values(dailySkuMap),
       salesSalesmanSku2: Object.values(salesmanSku2Map),
-      runrate3mSku2: Object.values(runrateMap),
+      runrate3mSku: Object.values(runrateMap),
+      weekList: weekList,
+      weeklyStore: Object.values(weeklyStoreMap),
+      weeklyBrand: Object.values(weeklyBrandMap),
+      weeklySku: Object.values(weeklySkuMap),
+      weeklySalesman: Object.values(weeklySalesmanMap),
       stockAgg: stockAggArr,
       targets: targets,
       paymentAgg: Object.values(paymentAggMap),

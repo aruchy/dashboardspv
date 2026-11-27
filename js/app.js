@@ -1,6 +1,6 @@
 /* ==========================================================================
    SPV Sales & Stock Dashboard - Main Application Controller v2
-   Handles theme toggle, mobile sidebar drawer, auth gate, IndexedDB & 5 sections.
+   Handles theme toggle, mobile sidebar drawer, auth gate, IndexedDB & 6 sections.
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -49,13 +49,13 @@
 
     try {
       var saved = await SPVDash.Storage.loadDataset();
-      if (saved && saved.meta && saved.version === 3) {
+      if (saved && saved.meta && saved.version === 4) {
         renderDashboardWithDataset(saved);
         return;
       }
-      if (saved && saved.meta && saved.version !== 3) {
+      if (saved && saved.meta && saved.version !== 4) {
         await SPVDash.Storage.clearDataset();
-        SPVDash.Motion.toast('Skema cache diperbarui untuk v3. Silakan upload ulang file Excel.', 'info', 4200);
+        SPVDash.Motion.toast('Skema cache diperbarui untuk v4. Silakan upload ulang file Excel.', 'info', 4200);
       }
     } catch (err) {
       SPVDash.Motion.toast('Gagal membaca cache IndexedDB: ' + err.message, 'warning');
@@ -154,6 +154,7 @@
       yearSel.innerHTML = years.map(function (y) {
         return '<option value="' + y + '"' + (y === globalFilterState.year ? ' selected' : '') + '>' + y + '</option>';
       }).join('');
+      yearSel.value = String(globalFilterState.year);
     }
 
     if (globalMonthPicker) {
@@ -175,6 +176,7 @@
       storeSel.innerHTML = '<option value="ALL">All Stores</option>' + stores.map(function (s) {
         return '<option value="' + cfg.escapeHtml(s.key) + '"' + (s.key === globalFilterState.store ? ' selected' : '') + '>' + cfg.escapeHtml(s.name) + '</option>';
       }).join('');
+      storeSel.value = globalFilterState.store;
     }
 
     syncMobileGlobalSummary();
@@ -186,6 +188,8 @@
     lblEl.textContent = SPVDash.Config.formatSelectedMonthsLabel(globalFilterState.year, globalFilterState.months, true);
   }
 
+  var SECTION_NAMES = ['Section1', 'Section2', 'Section3', 'Section4', 'Section5', 'Section6'];
+
   function broadcastGlobalFilters() {
     syncMobileGlobalSummary();
     if (!activeDataset) return;
@@ -194,11 +198,16 @@
       months: globalFilterState.months.slice(),
       store: globalFilterState.store
     };
-    if (SPVDash.Section1.setGlobalFilters) SPVDash.Section1.setGlobalFilters(snap);
-    if (SPVDash.Section2.setGlobalFilters) SPVDash.Section2.setGlobalFilters(snap);
-    if (SPVDash.Section3.setGlobalFilters) SPVDash.Section3.setGlobalFilters(snap);
-    if (SPVDash.Section4.setGlobalFilters) SPVDash.Section4.setGlobalFilters(snap);
-    if (SPVDash.Section5.setGlobalFilters) SPVDash.Section5.setGlobalFilters(snap);
+    for (var i = 0; i < SECTION_NAMES.length; i++) {
+      var sec = SPVDash[SECTION_NAMES[i]];
+      if (sec && typeof sec.setGlobalFilters === 'function') {
+        try {
+          sec.setGlobalFilters(snap);
+        } catch (err) {
+          console.error('Gagal menerapkan filter global pada ' + SECTION_NAMES[i] + ':', err);
+        }
+      }
+    }
   }
 
   function renderDashboardWithDataset(dataset) {
@@ -220,11 +229,12 @@
       months: globalFilterState.months.slice(),
       store: globalFilterState.store
     };
-    SPVDash.Section1.mount(dataset, snap);
-    SPVDash.Section2.mount(dataset, snap);
-    SPVDash.Section3.mount(dataset, snap);
-    SPVDash.Section4.mount(dataset, snap);
-    SPVDash.Section5.mount(dataset, snap);
+    for (var i = 0; i < SECTION_NAMES.length; i++) {
+      var sec = SPVDash[SECTION_NAMES[i]];
+      if (sec && typeof sec.mount === 'function') {
+        sec.mount(dataset, snap);
+      }
+    }
     SPVDash.Motion.observeScrollReveals();
     setupScrollSpy();
     setTimeout(SPVDash.Exporter.resizeAll, 70);
@@ -408,11 +418,10 @@
         SPVDash.Config.setTheme(next);
         updateThemeToggleButtons();
         if (activeDataset) {
-          if (SPVDash.Section1.refreshTheme) SPVDash.Section1.refreshTheme();
-          if (SPVDash.Section2.refreshTheme) SPVDash.Section2.refreshTheme();
-          if (SPVDash.Section3.refreshTheme) SPVDash.Section3.refreshTheme();
-          if (SPVDash.Section4.refreshTheme) SPVDash.Section4.refreshTheme();
-          if (SPVDash.Section5.refreshTheme) SPVDash.Section5.refreshTheme();
+          for (var si = 0; si < SECTION_NAMES.length; si++) {
+            var sec = SPVDash[SECTION_NAMES[si]];
+            if (sec && typeof sec.refreshTheme === 'function') sec.refreshTheme();
+          }
         }
       });
     }

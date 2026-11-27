@@ -17,7 +17,8 @@
     sortBy: 'net', // 'salesman' | 'year' | 'month' | 'sku2' | 'qty' | 'net' | 'contributionPct'
     sortDir: 'desc', // 'asc' | 'desc'
     achSortBy: 'rank', // 'rank' | 'storeName' | 'salesman' | 'target' | 'actual' | 'achPct'
-    achSortDir: 'asc' // 'asc' | 'desc'
+    achSortDir: 'asc', // 'asc' | 'desc'
+    achTierFilter: 'ALL' // 'ALL' | 'green' | 'yellow' | 'red' | 'none'
   };
 
   var currentDataset = null;
@@ -32,7 +33,7 @@
   function syncFromGlobalFilters(dataset, gf) {
     var cfg = SPVDash.Config;
     var years = dataset.meta.years || [];
-    var targetYear = gf && gf.year != null ? gf.year : state.year;
+    var targetYear = gf && gf.year != null ? Number(gf.year) : state.year;
     if (!targetYear || years.indexOf(targetYear) === -1) {
       targetYear = years.length ? years[years.length - 1] : null;
     }
@@ -42,7 +43,13 @@
       return months.indexOf(m) !== -1;
     });
     state.months = validSel.length ? validSel : [months[months.length - 1]];
-    state.store = gf && gf.store ? gf.store : 'ALL';
+    var rawStore = gf && gf.store != null ? cfg.normStr(gf.store) : (state.store || 'ALL');
+    if (rawStore && rawStore !== 'ALL') {
+      var matchedStore = dataset.storeList.find(function (s) { return s.key === rawStore; });
+      state.store = matchedStore ? matchedStore.key : rawStore;
+    } else {
+      state.store = 'ALL';
+    }
   }
 
   function refreshBrandDropdown() {
@@ -238,23 +245,35 @@
     }
   }
 
+  var TIER_LABELS = {
+    ALL: 'Semua',
+    green: 'Hijau (>=90%)',
+    yellow: 'Kuning (65-90%)',
+    red: 'Merah (<65%)',
+    none: 'No target'
+  };
+
   function buildTrafficLightHtml(tier, achPct) {
     var cfg = SPVDash.Config;
     var safeTier = tier || 'none';
     var pctText = achPct == null ? 'No target' : cfg.formatPct(achPct);
     var statusDesc = safeTier === 'green'
-      ? 'Hijau (>90%)'
+      ? 'Hijau (>=90%)'
       : (safeTier === 'yellow' ? 'Kuning (65%-90%)' : (safeTier === 'red' ? 'Merah (<65%)' : 'Target tidak tersedia'));
-    var titleAttr = cfg.escapeHtml(statusDesc + ': ' + pctText);
+    var isActive = state.achTierFilter === safeTier;
+    var actionHint = isActive ? 'Klik untuk tampilkan semua tier' : 'Klik untuk filter tier ' + statusDesc;
+    var titleAttr = cfg.escapeHtml(statusDesc + ': ' + pctText + ' (' + actionHint + ')');
 
-    return '<div class="ach-cell-wrap" title="' + titleAttr + '">' +
-      '<span class="traffic-light traffic-light--' + safeTier + '" role="img" aria-label="Status ' + cfg.escapeHtml(statusDesc) + '">' +
+    return '<button type="button" class="ach-cell-wrap ach-tier-inline-btn' + (isActive ? ' is-active' : '') +
+      '" data-ach-tier-filter="' + cfg.escapeHtml(safeTier) + '" aria-pressed="' + (isActive ? 'true' : 'false') +
+      '" title="' + titleAttr + '">' +
+      '<span class="traffic-light traffic-light--' + safeTier + '" aria-hidden="true">' +
       '<span class="tl-bulb tl-bulb--red"></span>' +
       '<span class="tl-bulb tl-bulb--yellow"></span>' +
       '<span class="tl-bulb tl-bulb--green"></span>' +
       '</span>' +
       '<span class="ach-pct-text ach-pct-text--' + safeTier + ' tabular-nums">' + pctText + '</span>' +
-      '</div>';
+      '</button>';
   }
 
   function renderAchTable() {
@@ -276,26 +295,69 @@
       if (pillsEl) pillsEl.innerHTML = '';
       if (statusEl) statusEl.textContent = '0 salesman';
       if (noteEl) noteEl.textContent = '-';
+      var emptyTitle0 = emptyEl.querySelector('.empty-state-title');
+      var emptyDesc0 = emptyEl.querySelector('.empty-state-desc');
+      if (emptyTitle0) emptyTitle0.textContent = 'Data Achievement Salesman tidak tersedia';
+      if (emptyDesc0) emptyDesc0.textContent = 'Tidak ada transaksi salesman yang cocok pada periode dan toko terpilih.';
+      return;
+    }
+
+    var sum = lastAchData.summary;
+    if (state.achTierFilter === 'none' && sum.noTargetCount === 0) {
+      state.achTierFilter = 'ALL';
+    }
+
+    if (pillsEl) {
+      function mkTierBtn(tierKey, labelHtml, clsSuffix) {
+        var act = state.achTierFilter === tierKey;
+        return '<button type="button" class="tier-filter-btn' + (clsSuffix ? ' tier-filter-btn--' + clsSuffix : '') +
+          (act ? ' is-active' : '') + '" data-ach-tier-filter="' + tierKey + '" aria-pressed="' + (act ? 'true' : 'false') + '">' +
+          labelHtml + '</button>';
+      }
+      var pillsHtml = [
+        mkTierBtn('ALL', 'Semua <span class="tabular-nums">(' + sum.totalSalesmen + ')</span>', 'all'),
+        mkTierBtn('green', '<span class="tier-dot tier-dot--green" aria-hidden="true"></span>Hijau (&ge;90%): <span class="tabular-nums">' + sum.greenCount + '</span>', 'green'),
+        mkTierBtn('yellow', '<span class="tier-dot tier-dot--yellow" aria-hidden="true"></span>Kuning (65-90%): <span class="tabular-nums">' + sum.yellowCount + '</span>', 'yellow'),
+        mkTierBtn('red', '<span class="tier-dot tier-dot--red" aria-hidden="true"></span>Merah (&lt;65%): <span class="tabular-nums">' + sum.redCount + '</span>', 'red')
+      ];
+      if (sum.noTargetCount > 0) {
+        pillsHtml.push(mkTierBtn('none', 'No target: <span class="tabular-nums">' + sum.noTargetCount + '</span>', 'none'));
+      }
+      pillsEl.innerHTML = pillsHtml.join('');
+    }
+
+    var baseRows = lastAchData.rows;
+    var filteredAchRows = state.achTierFilter === 'ALL'
+      ? baseRows
+      : baseRows.filter(function (r) { return r.tier === state.achTierFilter; });
+
+    if (!filteredAchRows.length) {
+      wrap.hidden = true;
+      emptyEl.hidden = false;
+      tbody.innerHTML = '';
+      sortedAchRows = [];
+      var emptyTitle = emptyEl.querySelector('.empty-state-title');
+      var emptyDesc = emptyEl.querySelector('.empty-state-desc');
+      if (emptyTitle) emptyTitle.textContent = 'Tidak ada salesman pada tier ' + (TIER_LABELS[state.achTierFilter] || state.achTierFilter);
+      if (emptyDesc) {
+        emptyDesc.innerHTML = 'Tidak ada salesman yang masuk kategori ini pada filter aktif. ' +
+          '<button type="button" class="btn btn--secondary btn--sm" data-ach-tier-filter="ALL" style="margin-left:8px;">Tampilkan Semua</button>';
+      }
+      if (statusEl) statusEl.textContent = '0 dari ' + cfg.formatNum(baseRows.length) + ' salesman (Filter: ' + (TIER_LABELS[state.achTierFilter] || state.achTierFilter) + ')';
+      if (noteEl) noteEl.textContent = 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months, true) + ' | Toko: ' + (lastAchData.activeStoreName || 'All Stores');
       return;
     }
 
     wrap.hidden = false;
     emptyEl.hidden = true;
+    wrap.scrollTop = 0;
 
-    var sum = lastAchData.summary;
-    if (pillsEl) {
-      var pillsHtml = [
-        '<span class="pill-chip pill-chip--positive tabular-nums">Hijau (&gt;90%): ' + sum.greenCount + '</span>',
-        '<span class="pill-chip pill-chip--amber tabular-nums">Kuning (65%-90%): ' + sum.yellowCount + '</span>',
-        '<span class="pill-chip pill-chip--negative tabular-nums">Merah (&lt;65%): ' + sum.redCount + '</span>'
-      ];
-      if (sum.noTargetCount > 0) {
-        pillsHtml.push('<span class="pill-chip tabular-nums">No target: ' + sum.noTargetCount + '</span>');
-      }
-      pillsEl.innerHTML = pillsHtml.join('');
+    sortedAchRows = sortAchRowsList(filteredAchRows);
+    var displayedActualSum = 0;
+    for (var ai = 0; ai < sortedAchRows.length; ai++) {
+      displayedActualSum += sortedAchRows[ai].actual || 0;
     }
 
-    sortedAchRows = sortAchRowsList(lastAchData.rows);
     tbody.innerHTML = sortedAchRows.map(function (r) {
       var targetStr = r.target != null ? cfg.formatIDR(r.target) : 'No target';
       return '<tr>' +
@@ -309,10 +371,16 @@
     }).join('');
 
     if (statusEl) {
-      statusEl.textContent = cfg.formatNum(sortedAchRows.length) + ' salesman aktif pada periode terpilih';
+      statusEl.textContent = state.achTierFilter === 'ALL'
+        ? cfg.formatNum(sortedAchRows.length) + ' salesman aktif pada periode terpilih'
+        : cfg.formatNum(sortedAchRows.length) + ' dari ' + cfg.formatNum(baseRows.length) + ' salesman (Tier: ' + (TIER_LABELS[state.achTierFilter] || state.achTierFilter) + ')';
     }
     if (noteEl) {
-      var parts = ['Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months, true)];
+      var parts = [
+        'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months, true),
+        'Toko: ' + (lastAchData.activeStoreName || 'All Stores'),
+        'Total Actual: ' + cfg.formatIDR(displayedActualSum)
+      ];
       if (lastAchData.excludedUnassignedCount > 0) {
         parts.push('Baris tanpa salesman dikecualikan (' + cfg.formatIDR(lastAchData.excludedUnassignedNet) + ')');
       }
@@ -362,8 +430,9 @@
     var cat3Label = state.cat3 === 'ALL' ? 'All Category 3' : state.cat3;
     var brandLabel = state.brand === 'ALL' ? 'All Brands' : state.brand;
     var searchPart = state.search && state.search.trim() ? ' | Cari: "' + state.search.trim() + '"' : '';
+    var tierPart = state.achTierFilter !== 'ALL' ? ' | Tier: ' + (TIER_LABELS[state.achTierFilter] || state.achTierFilter) : '';
     return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) +
-      ' | Toko: ' + storeLabel + ' | Category 3: ' + cat3Label + ' | Brand: ' + brandLabel + searchPart;
+      ' | Toko: ' + storeLabel + ' | Category 3: ' + cat3Label + ' | Brand: ' + brandLabel + searchPart + tierPart;
   }
 
   function bindEvents() {
@@ -374,7 +443,20 @@
     var tableWrap = document.getElementById('s4-table-wrap');
     var sortBtns = document.querySelectorAll('#s4-table [data-s4-sort]');
     var achSortBtns = document.querySelectorAll('#s4-ach-table [data-s4-ach-sort]');
+    var achPillsEl = document.getElementById('s4-ach-summary-pills');
+    var achTbodyEl = document.getElementById('s4-ach-tbody');
+    var achEmptyEl = document.getElementById('s4-ach-empty');
     var exportBtn = document.getElementById('export-s4-btn');
+
+    function handleTierClick(ev) {
+      var btn = ev.target.closest('[data-ach-tier-filter]');
+      if (!btn) return;
+      var tier = btn.getAttribute('data-ach-tier-filter') || 'ALL';
+      setAchTierFilter(tier);
+    }
+    if (achPillsEl) achPillsEl.addEventListener('click', handleTierClick);
+    if (achTbodyEl) achTbodyEl.addEventListener('click', handleTierClick);
+    if (achEmptyEl) achEmptyEl.addEventListener('click', handleTierClick);
 
     cat3Sel.addEventListener('change', function () {
       state.cat3 = cat3Sel.value;
@@ -476,9 +558,20 @@
     });
   }
 
+  function setAchTierFilter(tier) {
+    var nextTier = tier || 'ALL';
+    if (nextTier !== 'ALL' && state.achTierFilter === nextTier) {
+      state.achTierFilter = 'ALL';
+    } else {
+      state.achTierFilter = nextTier;
+    }
+    renderAchTable();
+  }
+
   var eventsBound = false;
   function mount(dataset, gf) {
     currentDataset = dataset;
+    state.achTierFilter = 'ALL';
     if (!eventsBound) {
       bindEvents();
       eventsBound = true;
@@ -500,6 +593,7 @@
   SPVDash.Section4 = {
     mount: mount,
     setGlobalFilters: setGlobalFilters,
+    setAchTierFilter: setAchTierFilter,
     refreshTheme: refreshTheme,
     getState: function () { return Object.assign({}, state, { months: state.months.slice() }); },
     getLastData: function () { return lastData; },
