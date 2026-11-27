@@ -1,0 +1,1851 @@
+/* ==========================================================================
+   SPV Sales & Stock Dashboard - Section 1: Sales Overview
+   Charts 1-5 + Monthly Trend + Brand Heatmap + Expandable VAS + Achievements
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  var SPVDash = (root.SPVDash = root.SPVDash || {});
+
+  var state = {
+    year: null,
+    months: [],
+    store: 'ALL',
+    dowMetric: 'value', // 'value' | 'qty'
+    dailyHighlight: null, // null | 'high' | 'low'
+    heatmapBrand: 'APPLE',
+    expandedVas: {
+      insurance: false,
+      provider: false
+    }
+  };
+
+  var currentDataset = null;
+  var lastSectionData = null;
+
+  function compactNoRp(val) {
+    return SPVDash.Config.formatCompactIDR(val).replace(/^(-?)Rp\s*/, '$1');
+  }
+
+  function hexToRgba(hex, alpha) {
+    var clean = String(hex || '').replace('#', '').trim();
+    if (clean.length === 3) {
+      clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return hex;
+    var r = parseInt(clean.slice(0, 2), 16);
+    var g = parseInt(clean.slice(2, 4), 16);
+    var b = parseInt(clean.slice(4, 6), 16);
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+  }
+
+  function verticalGradient(topColor, bottomColor) {
+    return {
+      type: 'linear',
+      x: 0,
+      y: 0,
+      x2: 0,
+      y2: 1,
+      colorStops: [
+        { offset: 0, color: topColor },
+        { offset: 1, color: bottomColor }
+      ]
+    };
+  }
+
+  function shortStoreName(name) {
+    return String(name || '')
+      .replace('BLIBLI STORE BLUE - ', 'BBS BLUE ')
+      .replace('BLIBLI ELEKTRONIK STORE - ', 'BES ')
+      .replace('BLIBLI STORE - ', 'BBS ')
+      .replace('HUAWEI STORE ', 'HWS ');
+  }
+
+  function syncFromGlobalFilters(dataset, gf) {
+    var cfg = SPVDash.Config;
+    var years = dataset.meta.years;
+    if (!years || years.length === 0) return;
+
+    var targetYear = gf && gf.year != null ? Number(gf.year) : state.year;
+    if (!targetYear || years.indexOf(targetYear) === -1) {
+      targetYear = years[years.length - 1];
+    }
+    state.year = targetYear;
+
+    var monthsForYear = dataset.meta.monthsByYear[state.year] || [1];
+    var rawMonths = gf && Array.isArray(gf.months) ? gf.months : state.months;
+    var validSel = cfg.normalizeMonthSelection(rawMonths).filter(function (m) {
+      return monthsForYear.indexOf(m) !== -1;
+    });
+    if (!validSel.length) {
+      validSel = [monthsForYear[monthsForYear.length - 1]];
+    }
+    state.months = validSel;
+
+    var targetStore = gf && gf.store != null ? gf.store : (state.store || 'ALL');
+    if (targetStore !== 'ALL') {
+      var hasStore = dataset.storeList.some(function (s) {
+        return s.key === targetStore && (s.hasSales || s.hasTarget || s.hasStock || s.hasPayment);
+      });
+      if (!hasStore) targetStore = 'ALL';
+    }
+    state.store = targetStore;
+
+    renderHeatmapBrandPills();
+  }
+
+  function renderHeatmapBrandPills() {
+    var cfg = SPVDash.Config;
+    var wrap = document.getElementById('s1-hm-brands');
+    if (!wrap) return;
+    wrap.innerHTML = cfg.SEVEN_BRANDS.map(function (b) {
+      var act = b === state.heatmapBrand;
+      return '<button type="button" class="pill-btn' + (act ? ' is-active' : '') + '" data-hm-brand="' +
+        cfg.escapeHtml(b) + '" aria-pressed="' + (act ? 'true' : 'false') + '">' +
+        cfg.escapeHtml(b) + '</button>';
+    }).join('');
+  }
+
+  function renderKpis(kpis) {
+    var cfg = SPVDash.Config;
+    var motion = SPVDash.Motion;
+
+    var targetEl = document.getElementById('kpi-target-val');
+    var targetSubEl = document.getElementById('kpi-target-sub');
+    if (kpis.overallTarget == null) {
+      motion.cancelNumberAnimation(targetEl);
+      targetEl.dataset.animVal = '0';
+      targetEl.dataset.animCurrent = '0';
+      targetEl.textContent = 'No target';
+      targetSubEl.textContent = 'Target tidak tersedia pada periode ini';
+    } else {
+      motion.animateNumber(targetEl, kpis.overallTarget, {
+        formatter: cfg.formatIDR
+      });
+      var mSuffix = kpis.monthCount > 1 ? ' · ' + kpis.monthCount + ' bln' : '';
+      targetSubEl.textContent = (state.store === 'ALL'
+        ? 'Total Target (' + kpis.targetedStoreCount + ' toko)'
+        : 'Target toko terpilih') + mSuffix;
+    }
+
+    motion.animateNumber(document.getElementById('kpi-total-net'), kpis.totalNet, {
+      formatter: cfg.formatIDR
+    });
+
+    // 10-segment progress bar on Actual panel (Poin 2)
+    var tier = cfg.getAchievementTier(kpis.overallAchPct);
+    var segBar = document.getElementById('kpi-actual-progress-bar');
+    var segText = document.getElementById('kpi-actual-progress-text');
+    if (segBar) {
+      segBar.setAttribute('data-ach-tier', tier);
+      var fills = segBar.querySelectorAll('.kpi-seg-fill');
+      var pctClamped = kpis.overallAchPct == null ? 0 : Math.max(0, Math.min(100, kpis.overallAchPct));
+      segBar.setAttribute('aria-valuenow', String(Math.round(pctClamped)));
+      for (var si = 0; si < fills.length; si++) {
+        var fillPct = kpis.overallAchPct == null
+          ? 0
+          : Math.max(0, Math.min(100, (pctClamped - si * 10) * 10));
+        fills[si].style.width = fillPct.toFixed(1) + '%';
+      }
+    }
+    if (segText) {
+      segText.textContent = kpis.overallAchPct == null ? 'No target' : cfg.formatPct(kpis.overallAchPct);
+    }
+
+    motion.animateNumber(document.getElementById('kpi-device-net'), kpis.deviceNet, {
+      formatter: cfg.formatIDR
+    });
+    document.getElementById('kpi-device-qty').textContent = cfg.formatNum(kpis.deviceQty) + ' unit DEVICE';
+
+    var achCard = document.getElementById('kpi-ach-card');
+    var achDot = document.getElementById('kpi-ach-dot');
+    var achEl = document.getElementById('kpi-ach-pct');
+    var achSubEl = document.getElementById('kpi-ach-sub');
+    if (achCard) achCard.setAttribute('data-ach-tier', tier);
+    if (achDot) achDot.setAttribute('data-ach-tier', tier);
+    if (achEl) achEl.setAttribute('data-ach-tier', tier);
+
+    if (kpis.overallAchPct == null) {
+      motion.cancelNumberAnimation(achEl);
+      achEl.dataset.animVal = '0';
+      achEl.dataset.animCurrent = '0';
+      achEl.textContent = 'No target';
+      achSubEl.textContent = 'Target tidak tersedia pada periode ini';
+    } else {
+      motion.animateNumber(achEl, kpis.overallAchPct, {
+        formatter: cfg.formatPct
+      });
+      achSubEl.textContent = 'Target: ' + cfg.formatIDR(kpis.overallTarget);
+    }
+
+    // Estimasi % for active current period (hidden for past months, Poin 4)
+    var estRow = document.getElementById('kpi-ach-est-row');
+    var estLabel = document.getElementById('kpi-ach-est-label');
+    var estVal = document.getElementById('kpi-ach-est-val');
+    if (estRow && estLabel && estVal) {
+      if (kpis.estimasiAchPct == null || !kpis.estimasiMeta) {
+        estRow.hidden = true;
+      } else {
+        var meta = kpis.estimasiMeta;
+        var estTier = cfg.getAchievementTier(kpis.estimasiAchPct);
+        estRow.hidden = false;
+        estLabel.textContent = meta.isMultiMonth
+          ? 'Estimasi (' + meta.elapsedDays + '/' + meta.totalDays + ' hr)'
+          : 'Estimasi (H-' + meta.currentDay + '/' + meta.totalDays + ')';
+        estVal.textContent = cfg.formatPct(kpis.estimasiAchPct);
+        estVal.setAttribute('data-ach-tier', estTier);
+        estRow.title = 'Proyeksi: ((Actual / ' + meta.elapsedDays + ' hari berjalan) x ' + meta.totalDays + ' hari) / Target';
+      }
+    }
+
+    document.getElementById('kpi-ar-acc-pct').textContent = cfg.formatPct(kpis.accArPct);
+    document.getElementById('kpi-ar-acc-net').textContent = cfg.formatIDR(kpis.accNet);
+    document.getElementById('kpi-ar-vas-pct').textContent = cfg.formatPct(kpis.vasArPct);
+    document.getElementById('kpi-ar-vas-net').textContent = cfg.formatIDR(kpis.vasNet);
+  }
+
+  function renderChart1BrandSales(brandSales) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var bodyEl = document.getElementById('s1-brand-body');
+    var dom = document.getElementById('chart-s1-brand');
+    var legendTbody = document.getElementById('s1-brand-legend-tbody');
+    var emptyEl = document.getElementById('empty-s1-brand');
+
+    var hasData = brandSales.some(function (b) { return b.value !== 0; });
+    if (!hasData) {
+      SPVDash.Exporter.disposeChart('chart-s1-brand');
+      if (bodyEl) bodyEl.hidden = true;
+      dom.hidden = true;
+      if (legendTbody) legendTbody.innerHTML = '';
+      emptyEl.hidden = false;
+      return;
+    }
+
+    if (bodyEl) bodyEl.hidden = false;
+    dom.hidden = false;
+    emptyEl.hidden = true;
+
+    if (legendTbody) {
+      legendTbody.innerHTML = brandSales.map(function (b) {
+        var color = th.brandColors[b.brand] || th.accentBlue;
+        return '<tr title="' + cfg.escapeHtml(b.brand + ': ' + cfg.formatIDR(b.value) + ' (' + cfg.formatPct(b.sharePct) + ')') + '">' +
+          '<td><span class="brand-legend-name"><span class="brand-legend-swatch" style="background:' + cfg.escapeHtml(color) + '"></span><span>' + cfg.escapeHtml(b.brand) + '</span></span></td>' +
+          '<td class="num tabular-nums">' + cfg.formatPct(b.sharePct) + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-brand');
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      grid: { left: 6, right: 6, top: 32, bottom: 24, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'shadow' },
+        formatter: function (params) {
+          var p = params[0];
+          var bItem = brandSales[p.dataIndex];
+          var shareStr = bItem ? cfg.formatPct(bItem.sharePct) : '0.0%';
+          return '<strong>' + cfg.escapeHtml(p.name) + '</strong><br/>' +
+            'DEVICE Net: <b>' + cfg.formatIDR(p.value) + '</b><br/>' +
+            'Kontribusi: <b>' + shareStr + '</b>';
+        }
+      },
+      xAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: brandSales.map(function (b) { return b.brand; }),
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 600, fontSize: 10, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+      },
+      yAxis: {
+        type: 'value',
+        show: false,
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false }
+      },
+      series: [{
+        name: 'DEVICE Net',
+        type: 'bar',
+        barMaxWidth: 34,
+        itemStyle: {
+          borderRadius: [10, 10, 0, 0],
+          color: function (params) {
+            var bName = brandSales[params.dataIndex].brand;
+            var base = th.brandColors[bName] || th.accentBlue;
+            return verticalGradient(base, hexToRgba(base, th.isDark ? 0.34 : 0.42));
+          }
+        },
+        label: {
+          show: true,
+          position: 'top',
+          color: th.textPrimary,
+          fontWeight: 700,
+          fontSize: 10,
+          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          formatter: function (p) { return compactNoRp(p.value); }
+        },
+        data: brandSales.map(function (b) { return b.value; })
+      }]
+    }, true);
+  }
+
+  function renderChart2DailyTrend(dailyTrend) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-daily');
+    var emptyEl = document.getElementById('empty-s1-daily');
+
+    var hiBtn = document.getElementById('spot-high-btn');
+    var hiDateEl = document.getElementById('spot-high-date');
+    var hiValEl = document.getElementById('spot-high-val');
+    var loBtn = document.getElementById('spot-low-btn');
+    var loDateEl = document.getElementById('spot-low-date');
+    var loValEl = document.getElementById('spot-low-val');
+
+    if (dailyTrend.highestDay) {
+      hiDateEl.textContent = cfg.formatShortDate(dailyTrend.highestDay.year, dailyTrend.highestDay.month, dailyTrend.highestDay.day);
+      hiValEl.textContent = cfg.formatIDR(dailyTrend.highestDay.value);
+      hiBtn.disabled = false;
+    } else {
+      hiDateEl.textContent = 'Tidak ada transaksi';
+      hiValEl.textContent = '-';
+      hiBtn.disabled = true;
+    }
+
+    if (dailyTrend.lowestDay) {
+      loDateEl.textContent = cfg.formatShortDate(dailyTrend.lowestDay.year, dailyTrend.lowestDay.month, dailyTrend.lowestDay.day);
+      loValEl.textContent = cfg.formatIDR(dailyTrend.lowestDay.value);
+      loBtn.disabled = false;
+    } else {
+      loDateEl.textContent = 'Tidak ada transaksi';
+      loValEl.textContent = '-';
+      loBtn.disabled = true;
+    }
+
+    var highActive = state.dailyHighlight === 'high' && Boolean(dailyTrend.highestDay);
+    var lowActive = state.dailyHighlight === 'low' && Boolean(dailyTrend.lowestDay);
+    hiBtn.classList.toggle('is-active', highActive);
+    hiBtn.setAttribute('aria-pressed', highActive ? 'true' : 'false');
+    loBtn.classList.toggle('is-active', lowActive);
+    loBtn.setAttribute('aria-pressed', lowActive ? 'true' : 'false');
+
+    var hasAny = dailyTrend.seriesA.some(function (v) { return v !== 0; }) ||
+      dailyTrend.seriesB.some(function (v) { return v != null && v !== 0; });
+
+    if (!hasAny) {
+      SPVDash.Exporter.disposeChart('chart-s1-daily');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-daily');
+
+    var highlightIdx = highActive
+      ? dailyTrend.highestDay.idx
+      : (lowActive ? dailyTrend.lowestDay.idx : null);
+
+    var actualLineData = dailyTrend.seriesA.map(function (val, idx) {
+      if (highlightIdx !== null && idx === highlightIdx) {
+        return {
+          value: val,
+          showSymbol: true,
+          symbolSize: 10,
+          itemStyle: {
+            color: highActive ? th.accentEmerald : th.accentRose,
+            borderColor: th.textPrimary,
+            borderWidth: 2
+          }
+        };
+      }
+      return val;
+    });
+
+    var markPointData = [];
+    if (highActive && dailyTrend.highestDay) {
+      markPointData.push({
+        name: 'Tertinggi',
+        coord: [dailyTrend.highestDay.idx, dailyTrend.highestDay.value],
+        value: compactNoRp(dailyTrend.highestDay.value),
+        itemStyle: { color: th.accentEmerald },
+        label: { color: '#061326', fontWeight: 800, fontSize: 10 }
+      });
+    } else if (lowActive && dailyTrend.lowestDay) {
+      markPointData.push({
+        name: 'Terendah',
+        coord: [dailyTrend.lowestDay.idx, dailyTrend.lowestDay.value],
+        value: compactNoRp(dailyTrend.lowestDay.value),
+        itemStyle: { color: th.accentRose },
+        label: { color: '#FFFFFF', fontWeight: 800, fontSize: 10 }
+      });
+    }
+
+    var totalDays = dailyTrend.days.length;
+    var labelInterval = totalDays > 45 ? Math.ceil(totalDays / 10) : (totalDays > 31 ? 2 : 0);
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      grid: { left: 12, right: 16, top: 54, bottom: 26, containLabel: true },
+      legend: {
+        top: 0,
+        right: 4,
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        data: ['Aktual Harian', 'Rata-rata 3 Bulan Lalu', 'MA 10 Hari']
+      },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'line', lineStyle: { color: th.accentBlue, type: 'dashed', width: 1.2 } },
+        formatter: function (params) {
+          if (!params || !params.length) return '';
+          var idx = params[0].dataIndex;
+          var dk = dailyTrend.dateKeys[idx];
+          var wName = dailyTrend.weekdayNames ? dailyTrend.weekdayNames[idx] : '';
+          var wkndBadge = dailyTrend.isWeekend && dailyTrend.isWeekend[idx] ? ' (Akhir Pekan)' : '';
+          var dateStr = dk ? (dk.day + ' ' + cfg.formatMonthYear(dk.year, dk.month)) : dailyTrend.days[idx];
+          var lines = [
+            '<strong>' + cfg.escapeHtml(wName) + ', ' + cfg.escapeHtml(dateStr) + wkndBadge + '</strong>'
+          ];
+          for (var i = 0; i < params.length; i++) {
+            var pr = params[i];
+            var val = pr.data && typeof pr.data === 'object' && 'value' in pr.data ? pr.data.value : pr.value;
+            var valStr = val == null ? 'Tidak ada data' : cfg.formatIDR(val);
+            lines.push(pr.marker + ' ' + cfg.escapeHtml(pr.seriesName) + ': <b>' + valStr + '</b>');
+          }
+          var det = dailyTrend.seriesBDetails[idx];
+          if (det && det.breakdown && det.breakdown.length > 0) {
+            lines.push('<span style="opacity:0.78;font-size:11px;">Basis 3 bln lalu (' + det.count + ' bln): ' + cfg.escapeHtml(det.breakdown.join(' | ')) + '</span>');
+          }
+          return lines.join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        splitLine: { show: false },
+        data: dailyTrend.days,
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: th.textMuted, fontSize: 10.5, interval: labelInterval, hideOverlap: true }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: th.textMuted,
+          fontSize: 10.5,
+          formatter: function (val) { return cfg.formatCompactIDR(val); }
+        }
+      },
+      series: [
+        {
+          name: 'Rata-rata 3 Bulan Lalu',
+          type: 'line',
+          smooth: 0.45,
+          showSymbol: false,
+          symbol: 'none',
+          z: 1,
+          lineStyle: { width: 1.4, type: 'dashed', color: th.mutedLine, opacity: 0.65 },
+          data: dailyTrend.seriesB
+        },
+        {
+          name: 'Aktual Harian',
+          type: 'line',
+          smooth: 0.45,
+          showSymbol: false,
+          symbol: 'circle',
+          symbolSize: 7,
+          z: 3,
+          lineStyle: {
+            width: 2.2,
+            color: th.accentCyan,
+            shadowColor: th.isDark ? 'rgba(56, 189, 248, 0.36)' : 'rgba(2, 132, 199, 0.16)',
+            shadowBlur: 10
+          },
+          itemStyle: {
+            color: th.accentCyan,
+            borderColor: th.isDark ? '#0C1A32' : '#FFFFFF',
+            borderWidth: 1.5
+          },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: th.isDark
+                ? [
+                    { offset: 0, color: 'rgba(56, 189, 248, 0.34)' },
+                    { offset: 0.65, color: 'rgba(91, 168, 255, 0.10)' },
+                    { offset: 1, color: 'rgba(56, 189, 248, 0)' }
+                  ]
+                : [
+                    { offset: 0, color: 'rgba(37, 99, 235, 0.22)' },
+                    { offset: 0.65, color: 'rgba(2, 132, 199, 0.06)' },
+                    { offset: 1, color: 'rgba(2, 132, 199, 0)' }
+                  ]
+            }
+          },
+          markPoint: markPointData.length > 0 ? {
+            symbol: 'roundRect',
+            symbolSize: [64, 24],
+            symbolOffset: [0, -14],
+            data: markPointData
+          } : undefined,
+          data: actualLineData
+        },
+        {
+          name: 'MA 10 Hari',
+          type: 'line',
+          smooth: 0.48,
+          showSymbol: false,
+          symbol: 'circle',
+          symbolSize: 5,
+          z: 4,
+          lineStyle: { width: 1.8, color: th.accentAmber },
+          itemStyle: { color: th.accentAmber },
+          data: dailyTrend.seriesC
+        }
+      ]
+    }, true);
+  }
+
+  // Revision Item 7: Sales Monthly Trend + MoM Growth %
+  function renderMonthlyTrendChart(monthlyTrend) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-monthly');
+    var emptyEl = document.getElementById('empty-s1-monthly');
+    var badgeEl = document.getElementById('s1-monthly-mom-badge');
+
+    if (!monthlyTrend || !monthlyTrend.length) {
+      SPVDash.Exporter.disposeChart('chart-s1-monthly');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      if (badgeEl) badgeEl.hidden = true;
+      return;
+    }
+
+    var latestPoint = monthlyTrend[monthlyTrend.length - 1];
+    if (badgeEl) {
+      if (latestPoint && latestPoint.momPct != null) {
+        badgeEl.hidden = false;
+        var signCls = latestPoint.momPct >= 0 ? 'pill-chip--positive' : 'pill-chip--negative';
+        badgeEl.className = 'pill-chip tabular-nums ' + signCls;
+        badgeEl.textContent = 'MoM ' + latestPoint.label + ': ' + cfg.formatSignedPct(latestPoint.momPct) +
+          ' vs ' + cfg.MONTH_NAMES_ID[latestPoint.prevMonth - 1];
+      } else {
+        badgeEl.hidden = true;
+      }
+    }
+
+    var hasNonZero = monthlyTrend.some(function (p) { return p.net !== 0; });
+    if (!hasNonZero) {
+      SPVDash.Exporter.disposeChart('chart-s1-monthly');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-monthly');
+
+    var nets = monthlyTrend.map(function (r) { return r.net; });
+    var maxNet = Math.max.apply(null, nets.concat([0]));
+    var minNet = Math.min.apply(null, nets.concat([0]));
+    var netSpan = Math.max(1, maxNet - minNet);
+    var yMin = minNet < 0 ? minNet - netSpan * 0.2 : 0;
+    var yMax = maxNet > 0 ? maxNet + netSpan * 0.34 : (minNet < 0 ? 0 : 1);
+
+    var momVals = [];
+    for (var mi = 0; mi < monthlyTrend.length; mi++) {
+      if (monthlyTrend[mi].momPct != null && Number.isFinite(monthlyTrend[mi].momPct)) {
+        momVals.push(monthlyTrend[mi].momPct);
+      }
+    }
+    var momMin = -10;
+    var momMax = 10;
+    if (momVals.length > 0) {
+      var minM = Math.min.apply(null, momVals);
+      var maxM = Math.max.apply(null, momVals);
+      var mSpan = maxM - minM;
+      var mPadBottom = mSpan > 0 ? mSpan * 0.55 : Math.max(22, Math.abs(maxM) * 0.5);
+      var mPadTop = mSpan > 0 ? mSpan * 1.05 : Math.max(30, Math.abs(maxM) * 0.85);
+      momMin = minM - mPadBottom;
+      momMax = maxM + mPadTop;
+    }
+
+    var barGradient = {
+      type: 'linear',
+      x: 0,
+      y: 0,
+      x2: 0,
+      y2: 1,
+      colorStops: th.isDark
+        ? [
+          { offset: 0, color: '#7CC0FF' },
+          { offset: 0.45, color: '#3B82F6' },
+          { offset: 1, color: 'rgba(59, 130, 246, 0.24)' }
+        ]
+        : [
+          { offset: 0, color: '#3B82F6' },
+          { offset: 0.5, color: '#1D4ED8' },
+          { offset: 1, color: 'rgba(37, 99, 235, 0.20)' }
+        ]
+    };
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      grid: { left: 10, right: 10, top: 44, bottom: 24, containLabel: true },
+      legend: {
+        top: 0,
+        right: 4,
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        data: ['Total Net', 'MoM Growth %']
+      },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        formatter: function (params) {
+          if (!params || !params.length) return '';
+          var row = monthlyTrend[params[0].dataIndex];
+          var momStr = row.momPct != null
+            ? '<b>' + cfg.formatSignedPct(row.momPct) + '</b> (' + cfg.formatIDR(row.net - row.prevNet) + ')'
+            : 'Tidak ada data bulan sebelumnya';
+          var prevStr = row.prevNet != null ? cfg.formatIDR(row.prevNet) : '-';
+          return [
+            '<strong>' + cfg.escapeHtml(row.fullLabel) + '</strong>',
+            'Total Net: <b>' + cfg.formatIDR(row.net) + '</b>',
+            'MoM vs ' + cfg.escapeHtml(row.prevLabel) + ': ' + momStr,
+            'Bulan sebelumnya: ' + prevStr
+          ].join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: monthlyTrend.map(function (r) { return r.label; }),
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 600, fontSize: 11 }
+      },
+      yAxis: [
+        {
+          type: 'value',
+          show: false,
+          min: yMin,
+          max: yMax,
+          splitLine: { show: false },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { show: false }
+        },
+        {
+          type: 'value',
+          show: false,
+          min: momMin,
+          max: momMax,
+          splitLine: { show: false },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { show: false }
+        }
+      ],
+      series: [
+        {
+          name: 'Total Net',
+          type: 'bar',
+          yAxisIndex: 0,
+          barMaxWidth: 46,
+          itemStyle: {
+            borderRadius: [12, 12, 0, 0],
+            color: barGradient
+          },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            formatter: function (p) {
+              var meta = p.data && p.data.rowMeta ? p.data.rowMeta : null;
+              var netTxt = compactNoRp(p.value);
+              if (!meta || meta.momPct == null) {
+                return '{net|' + netTxt + '}';
+              }
+              var tag = meta.momPct >= 0 ? 'pos' : 'neg';
+              return '{' + tag + '|' + cfg.formatSignedPct(meta.momPct) + '}\n{net|' + netTxt + '}';
+            },
+            rich: {
+              pos: { fontSize: 10, fontWeight: 800, color: th.accentEmerald, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              neg: { fontSize: 10, fontWeight: 800, color: th.accentRose, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              net: { fontSize: 10, fontWeight: 700, color: th.textPrimary, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
+          },
+          data: monthlyTrend.map(function (r) {
+            return {
+              value: r.net,
+              rowMeta: r,
+              label: r.net < 0 ? { position: 'bottom' } : { position: 'top' }
+            };
+          })
+        },
+        {
+          name: 'MoM Growth %',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: 0.48,
+          showSymbol: false,
+          symbol: 'circle',
+          symbolSize: 5,
+          lineStyle: { width: 1.8, color: th.accentCyan, opacity: 0.2 },
+          itemStyle: {
+            color: function (p) {
+              var v = p.value;
+              if (v == null) return th.mutedLine;
+              return v >= 0 ? th.accentEmerald : th.accentRose;
+            },
+            opacity: 0.2,
+            borderColor: th.isDark ? '#0C1A32' : '#FFFFFF',
+            borderWidth: 1.5
+          },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: th.isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(2, 132, 199, 0.06)' },
+                { offset: 1, color: 'rgba(56, 189, 248, 0)' }
+              ]
+            }
+          },
+          emphasis: {
+            lineStyle: { opacity: 0.55 },
+            itemStyle: { opacity: 0.85 }
+          },
+          label: { show: false },
+          data: monthlyTrend.map(function (r) {
+            if (r.momPct == null) return { value: null };
+            return { value: Number(r.momPct.toFixed(1)) };
+          })
+        }
+      ]
+    }, true);
+  }
+
+  function renderDowSummary(dowSummary, hasAny) {
+    var cfg = SPVDash.Config;
+    var wrap = document.getElementById('s1-dow-summary');
+    if (!wrap) return;
+    if (!hasAny || !dowSummary) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    var isQty = state.dowMetric === 'qty';
+
+    function setCard(prefix, bucket) {
+      var valEl = document.getElementById('s1-dow-' + prefix + '-val');
+      var subEl = document.getElementById('s1-dow-' + prefix + '-sub');
+      if (!valEl || !subEl || !bucket) return;
+      if (isQty) {
+        valEl.textContent = cfg.formatNum(bucket.avgQty, 1) + ' unit/hari';
+        subEl.textContent = cfg.formatNum(bucket.totalQty) + ' unit | ' + bucket.occurrences + ' hari';
+      } else {
+        valEl.textContent = cfg.formatIDR(bucket.avgValue);
+        subEl.textContent = cfg.formatCompactIDR(bucket.totalValue) + ' | ' + bucket.occurrences + ' hari';
+      }
+    }
+
+    setCard('weekday', dowSummary.weekday);
+    setCard('weekend', dowSummary.weekend);
+    setCard('overall', dowSummary.overall);
+  }
+
+  function renderChart3DayOfWeek(dowBuckets, dowSummary) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-dow');
+    var emptyEl = document.getElementById('empty-s1-dow');
+    var isQty = state.dowMetric === 'qty';
+
+    var hasAny = dowBuckets.some(function (b) { return b.totalValue !== 0 || b.totalQty !== 0; });
+    renderDowSummary(dowSummary, hasAny);
+
+    if (!hasAny) {
+      SPVDash.Exporter.disposeChart('chart-s1-dow');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-dow');
+
+    chart.setOption({
+      animationDuration: 240,
+      animationEasing: 'cubicOut',
+      grid: { left: 10, right: 10, top: 32, bottom: 26, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'shadow' },
+        formatter: function (params) {
+          var b = dowBuckets[params[0].dataIndex];
+          return [
+            '<strong>' + cfg.escapeHtml(b.fullLabel) + '</strong> (' + b.occurrences + 'x dalam periode ini, DEVICE saja)',
+            'Rata-rata Value (DEVICE): <b>' + cfg.formatIDR(b.avgValue) + '</b>',
+            'Rata-rata Qty (DEVICE): <b>' + cfg.formatNum(b.avgQty, 2) + ' unit</b>'
+          ].join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: dowBuckets.map(function (b) { return b.label; }),
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 600, fontSize: 11 }
+      },
+      yAxis: {
+        type: 'value',
+        show: false,
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false }
+      },
+      series: [{
+        type: 'bar',
+        barMaxWidth: 38,
+        itemStyle: {
+          borderRadius: [10, 10, 0, 0],
+          color: verticalGradient(
+            isQty ? th.accentCyan : th.accentEmerald,
+            hexToRgba(isQty ? th.accentCyan : th.accentEmerald, th.isDark ? 0.34 : 0.42)
+          )
+        },
+        label: {
+          show: true,
+          position: 'top',
+          color: th.textPrimary,
+          fontWeight: 700,
+          fontSize: 10.5,
+          formatter: function (p) {
+            return isQty ? cfg.formatNum(p.value, 1) : cfg.formatCompactIDR(p.value);
+          }
+        },
+        data: dowBuckets.map(function (b) { return isQty ? b.avgQty : b.avgValue; })
+      }]
+    }, true);
+  }
+
+  function renderWeekdayAspRadar(weekdayAsp) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-radar');
+    var emptyEl = document.getElementById('empty-s1-radar');
+    var peakEl = document.getElementById('s1-radar-peak');
+    var lowEl = document.getElementById('s1-radar-low');
+    if (!dom || !emptyEl) return;
+
+    if (!weekdayAsp || !weekdayAsp.hasData) {
+      SPVDash.Exporter.disposeChart('chart-s1-radar');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      if (peakEl) peakEl.hidden = true;
+      if (lowEl) lowEl.hidden = true;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    if (peakEl && weekdayAsp.peakDay) {
+      peakEl.hidden = false;
+      peakEl.textContent = 'Tertinggi: ' + weekdayAsp.peakDay.label + ' (' + cfg.formatCompactIDR(weekdayAsp.peakDay.asp) + ')';
+    }
+    if (lowEl && weekdayAsp.lowDay) {
+      lowEl.hidden = false;
+      lowEl.textContent = 'Terendah: ' + weekdayAsp.lowDay.label + ' (' + cfg.formatCompactIDR(weekdayAsp.lowDay.asp) + ')';
+    }
+
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-radar');
+    var maxAxisVal = weekdayAsp.maxAsp > 0 ? Math.ceil(weekdayAsp.maxAsp * 1.15) : 1;
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif', fontSize: 12 },
+        formatter: function () {
+          var lines = ['<strong>Weekday ASP (DEVICE)</strong>'];
+          for (var i = 0; i < weekdayAsp.days.length; i++) {
+            var d = weekdayAsp.days[i];
+            lines.push(
+              cfg.escapeHtml(d.fullLabel) + ': <b>' + cfg.formatIDR(d.asp) + '</b> (' +
+              cfg.formatNum(d.qty) + ' unit | ' + cfg.formatCompactIDR(d.net) + ')'
+            );
+          }
+          return lines.join('<br/>');
+        }
+      },
+      radar: {
+        center: ['50%', '53%'],
+        radius: '68%',
+        splitNumber: 4,
+        indicator: weekdayAsp.days.map(function (d) {
+          return { name: d.label, max: maxAxisVal };
+        }),
+        axisName: {
+          color: th.textPrimary,
+          fontWeight: 700,
+          fontSize: 11,
+          fontFamily: 'Plus Jakarta Sans, sans-serif'
+        },
+        splitLine: { show: false },
+        splitArea: { show: true, areaStyle: { color: th.radarSplitArea } },
+        axisLine: { lineStyle: { color: th.axisLine } }
+      },
+      series: [{
+        name: 'Weekday ASP',
+        type: 'radar',
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2.2, color: th.accentBlue },
+        itemStyle: {
+          color: th.accentBlue,
+          borderColor: th.isDark ? '#0C1A32' : '#FFFFFF',
+          borderWidth: 1.5
+        },
+        areaStyle: { color: th.accentBlueSoft },
+        data: [{
+          value: weekdayAsp.days.map(function (d) { return Math.round(d.asp); }),
+          name: 'ASP DEVICE (Net / Qty)'
+        }]
+      }]
+    }, true);
+  }
+
+  // Revision Item 2: Attach Rate + Expandable VAS Brand Breakdown (Insurance & Provider)
+  function renderChart4AttachRate(arData) {
+    var cfg = SPVDash.Config;
+    var wrap = document.getElementById('ar-table-container');
+    var emptyEl = document.getElementById('empty-s1-ar');
+    var basisEl = document.getElementById('ar-device-basis');
+
+    basisEl.textContent = 'Basis DEVICE: ' + cfg.formatNum(arData.deviceQty) + ' unit (GIFT dikecualikan)';
+
+    if (arData.deviceQty <= 0 && arData.acc.qty === 0 && arData.vas.qty === 0) {
+      wrap.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    wrap.hidden = false;
+    emptyEl.hidden = true;
+
+    var maxAr = Math.max(arData.acc.ar, arData.vas.ar, 1);
+    function barCell(ar, variantClass) {
+      var widthPct = Math.min(100, Math.max(0, (ar / maxAr) * 100));
+      return '<td class="ar-bar-cell"><div class="ar-bar-track"><div class="ar-bar-fill' +
+        (variantClass ? ' ' + variantClass : '') + '" style="width:' + widthPct.toFixed(1) + '%"></div></div></td>';
+    }
+
+    var rowsHtml = [];
+    rowsHtml.push(
+      '<tr class="ar-row-group">' +
+      '<td>ACC Total</td>' +
+      '<td class="num tabular-nums">' + cfg.formatNum(arData.acc.qty) + '</td>' +
+      '<td class="num tabular-nums">' + cfg.formatPct(arData.acc.ar) + '</td>' +
+      barCell(arData.acc.ar, '') +
+      '<td class="num tabular-nums">' + cfg.formatIDR(arData.acc.net) + '</td>' +
+      '</tr>'
+    );
+    arData.acc.rows.forEach(function (sub) {
+      rowsHtml.push(
+        '<tr class="ar-row-sub">' +
+        '<td>' + cfg.escapeHtml(sub.name) + '</td>' +
+        '<td class="num tabular-nums">' + cfg.formatNum(sub.qty) + '</td>' +
+        '<td class="num tabular-nums">' + cfg.formatPct(sub.ar) + '</td>' +
+        barCell(sub.ar, '') +
+        '<td class="num tabular-nums">' + cfg.formatIDR(sub.net) + '</td>' +
+        '</tr>'
+      );
+    });
+
+    rowsHtml.push(
+      '<tr class="ar-block-divider" aria-hidden="true">' +
+      '<td colspan="5"><div class="ar-divider-line"></div></td>' +
+      '</tr>'
+    );
+
+    rowsHtml.push(
+      '<tr class="ar-row-group">' +
+      '<td>VAS Total</td>' +
+      '<td class="num tabular-nums">' + cfg.formatNum(arData.vas.qty) + '</td>' +
+      '<td class="num tabular-nums">' + cfg.formatPct(arData.vas.ar) + '</td>' +
+      barCell(arData.vas.ar, 'ar-bar-fill--vas') +
+      '<td class="num tabular-nums">' + cfg.formatIDR(arData.vas.net) + '</td>' +
+      '</tr>'
+    );
+
+    arData.vas.rows.forEach(function (sub) {
+      var hasBrands = sub.brands && sub.brands.length > 0;
+      var isExpanded = Boolean(state.expandedVas[sub.key]);
+      var nameCellHtml = hasBrands
+        ? '<button type="button" class="ar-expand-btn' + (isExpanded ? ' is-expanded' : '') +
+          '" data-vas-toggle="' + cfg.escapeHtml(sub.key) + '" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' +
+          '<svg class="ar-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>' +
+          '<span>' + cfg.escapeHtml(sub.name) + '</span>' +
+          '<span class="ar-brand-count">' + sub.brands.length + ' brand</span>' +
+          '</button>'
+        : cfg.escapeHtml(sub.name);
+
+      rowsHtml.push(
+        '<tr class="ar-row-sub' + (hasBrands ? ' ar-row-expandable' : '') + '">' +
+        '<td>' + nameCellHtml + '</td>' +
+        '<td class="num tabular-nums">' + cfg.formatNum(sub.qty) + '</td>' +
+        '<td class="num tabular-nums">' + cfg.formatPct(sub.ar) + '</td>' +
+        barCell(sub.ar, 'ar-bar-fill--vas') +
+        '<td class="num tabular-nums">' + cfg.formatIDR(sub.net) + '</td>' +
+        '</tr>'
+      );
+
+      if (hasBrands && isExpanded) {
+        sub.brands.forEach(function (br) {
+          rowsHtml.push(
+            '<tr class="ar-row-brand" data-vas-parent="' + cfg.escapeHtml(sub.key) + '">' +
+            '<td><span class="ar-brand-branch" aria-hidden="true"></span>' + cfg.escapeHtml(br.brand) + '</td>' +
+            '<td class="num tabular-nums">' + cfg.formatNum(br.qty) + '</td>' +
+            '<td class="num tabular-nums">' + cfg.formatPct(br.ar) + '</td>' +
+            barCell(br.ar, 'ar-bar-fill--vas-brand') +
+            '<td class="num tabular-nums">' + cfg.formatIDR(br.net) + '</td>' +
+            '</tr>'
+          );
+        });
+      }
+    });
+
+    document.getElementById('ar-tbody').innerHTML = rowsHtml.join('');
+  }
+
+  function hexToRgb(hex) {
+    var clean = String(hex || '').replace('#', '').trim();
+    if (clean.length === 3) {
+      clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 56, g: 189, b: 248 };
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function interpolateNeonColor(ratio, stops) {
+    var palette = Array.isArray(stops) && stops.length ? stops : ['#FF2A6D', '#FF7B00', '#FFE600', '#39FF14', '#00F5C4'];
+    var t = Math.max(0, Math.min(1, Number(ratio) || 0));
+    if (palette.length === 1) {
+      var single = hexToRgb(palette[0]);
+      return { r: single.r, g: single.g, b: single.b, hex: palette[0] };
+    }
+    var scaled = t * (palette.length - 1);
+    var idx = Math.min(palette.length - 2, Math.floor(scaled));
+    var frac = scaled - idx;
+    var c1 = hexToRgb(palette[idx]);
+    var c2 = hexToRgb(palette[idx + 1]);
+    var r = Math.round(c1.r + (c2.r - c1.r) * frac);
+    var g = Math.round(c1.g + (c2.g - c1.g) * frac);
+    var b = Math.round(c1.b + (c2.b - c1.b) * frac);
+    var hex = '#' + [r, g, b].map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+    return { r: r, g: g, b: b, hex: hex };
+  }
+
+  function relativeLuminance(rgb) {
+    function lin(c) {
+      var s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    }
+    return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
+  }
+
+  // Static Brand Sales Heatmap (all stores alphabetical x 12 months Jan-Dec, neon lamp highlight)
+  function renderBrandHeatmapChart(heatmap) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-heatmap');
+    var emptyEl = document.getElementById('empty-s1-heatmap');
+    var legendEl = document.getElementById('s1-hm-legend');
+    var maxLblEl = document.getElementById('s1-hm-max-label');
+    var sumBadge = document.getElementById('s1-hm-total-badge');
+
+    if (sumBadge) {
+      sumBadge.textContent = heatmap.brand + ' (Filter): ' + cfg.formatIDR(heatmap.totalNet);
+    }
+
+    if (!heatmap.stores.length || !heatmap.months.length || heatmap.maxVal <= 0) {
+      SPVDash.Exporter.disposeChart('chart-s1-heatmap');
+      dom.hidden = true;
+      if (legendEl) legendEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    if (legendEl) legendEl.hidden = false;
+    if (maxLblEl) maxLblEl.textContent = cfg.formatCompactIDR(heatmap.maxVal) + ' (Tinggi)';
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-heatmap');
+
+    // Reverse stores so alphabetical order reads top-to-bottom on ECharts Y axis
+    var revStores = heatmap.stores.slice().reverse();
+    var storeCount = revStores.length;
+    var monthCount = heatmap.months.length;
+
+    var maxV = heatmap.maxVal > 0 ? heatmap.maxVal : 1;
+    var plotW = Math.max(240, (dom.clientWidth || 960) - 210);
+    var plotH = Math.max(220, (dom.clientHeight || 430) - 52);
+    var cellW = plotW / Math.max(1, monthCount);
+    var cellH = plotH / Math.max(1, storeCount);
+    var cellFontSize = Math.max(10, Math.min(15, Math.round(Math.min(cellH * 0.42, cellW * 0.19))));
+
+    var neonStops = th.heatmapNeonScale || ['#FF2A6D', '#FF7B00', '#FFE600', '#39FF14', '#00F5C4'];
+    var dimLabelColor = th.isDark ? 'rgba(203, 213, 225, 0.34)' : 'rgba(51, 65, 85, 0.34)';
+    var dimZeroLabelColor = th.isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(100, 116, 139, 0.28)';
+
+    var dataPoints = heatmap.cells.map(function (c) {
+      var yRev = (storeCount - 1) - c.yIdx;
+      var ratio = c.value > 0 ? Math.max(0, Math.min(1, c.value / maxV)) : 0;
+      var neon = c.value > 0 ? interpolateNeonColor(ratio, neonStops) : null;
+      var cellStyle;
+      var lblColor;
+      var lblWeight = c.isActive ? 800 : 500;
+      var lblShadowBlur = 0;
+      var lblShadowColor = 'transparent';
+
+      if (c.isActive) {
+        if (c.value > 0 && neon) {
+          var lum = relativeLuminance(neon);
+          var isLightNeon = lum > 0.34;
+          lblColor = isLightNeon ? '#06101F' : '#FFFFFF';
+          if (!isLightNeon) {
+            lblShadowBlur = 4;
+            lblShadowColor = 'rgba(4, 10, 22, 0.72)';
+          }
+          cellStyle = {
+            color: neon.hex,
+            borderColor: 'rgba(' + neon.r + ', ' + neon.g + ', ' + neon.b + ', 0.95)',
+            borderWidth: 1.8,
+            shadowBlur: th.isDark ? 14 : 9,
+            shadowColor: 'rgba(' + neon.r + ', ' + neon.g + ', ' + neon.b + ', ' + (th.isDark ? '0.68' : '0.42') + ')'
+          };
+        } else {
+          lblColor = th.textSecondary;
+          cellStyle = {
+            color: th.heatmapZeroActiveBg,
+            borderColor: th.heatmapZeroActiveBorder,
+            borderWidth: 1.4,
+            shadowBlur: 0
+          };
+        }
+      } else {
+        if (c.value > 0 && neon) {
+          lblColor = dimLabelColor;
+          cellStyle = {
+            color: 'rgba(' + neon.r + ', ' + neon.g + ', ' + neon.b + ', ' + (th.isDark ? '0.15' : '0.13') + ')',
+            borderColor: th.heatmapDimBorder,
+            borderWidth: 1,
+            shadowBlur: 0
+          };
+        } else {
+          lblColor = dimZeroLabelColor;
+          cellStyle = {
+            color: th.heatmapZeroDimBg,
+            borderColor: th.heatmapDimBorder,
+            borderWidth: 1,
+            shadowBlur: 0
+          };
+        }
+      }
+
+      return {
+        value: [c.xIdx, yRev, c.value],
+        qty: c.qty,
+        storeName: c.storeName,
+        isActive: c.isActive,
+        monthLabel: heatmap.months[c.xIdx] ? heatmap.months[c.xIdx].fullLabel : '',
+        itemStyle: cellStyle,
+        label: {
+          color: lblColor,
+          fontWeight: lblWeight,
+          textShadowBlur: lblShadowBlur,
+          textShadowColor: lblShadowColor
+        }
+      };
+    });
+
+    chart.setOption({
+      animationDuration: 240,
+      grid: { left: 10, right: 16, top: 14, bottom: 26, containLabel: true },
+      tooltip: {
+        position: 'top',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        formatter: function (p) {
+          var d = p.data || {};
+          var val = Array.isArray(d.value) ? d.value[2] : 0;
+          var statusText = d.isActive ? 'Aktif dalam filter' : 'Di luar filter';
+          return [
+            '<strong>' + cfg.escapeHtml(d.storeName || '') + '</strong>',
+            cfg.escapeHtml(d.monthLabel || '') + ' · Brand: <b>' + cfg.escapeHtml(heatmap.brand) + '</b>',
+            'Status: <b>' + statusText + '</b>',
+            'DEVICE Net: <b>' + cfg.formatIDR(val) + '</b>',
+            'DEVICE Qty: <b>' + cfg.formatNum(d.qty || 0) + ' unit</b>'
+          ].join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        data: heatmap.months.map(function (m) { return m.label; }),
+        splitLine: { show: false },
+        splitArea: { show: false },
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: {
+          interval: 0,
+          formatter: function (val, idx) {
+            var mObj = heatmap.months[idx];
+            return (mObj && mObj.isActive ? '{act|' : '{dim|') + val + '}';
+          },
+          rich: {
+            act: { color: th.heatmapActiveAxisText, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+          }
+        }
+      },
+      yAxis: {
+        type: 'category',
+        data: revStores.map(function (s) { return shortStoreName(s.name); }),
+        splitLine: { show: false },
+        splitArea: { show: false },
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: {
+          interval: 0,
+          formatter: function (val, idx) {
+            var sObj = revStores[idx];
+            return (sObj && sObj.isActive ? '{act|' : '{dim|') + val + '}';
+          },
+          rich: {
+            act: { color: th.textPrimary, fontWeight: 700, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+          }
+        }
+      },
+      series: [{
+        name: heatmap.brand + ' DEVICE Net',
+        type: 'heatmap',
+        data: dataPoints,
+        itemStyle: {
+          borderRadius: 7
+        },
+        label: {
+          show: true,
+          fontWeight: 800,
+          fontSize: cellFontSize,
+          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          formatter: function (p) {
+            var val = Array.isArray(p.value) ? p.value[2] : 0;
+            return val === 0 ? '-' : compactNoRp(val);
+          }
+        },
+        emphasis: {
+          itemStyle: {
+            borderColor: th.textPrimary,
+            borderWidth: 2.2
+          }
+        }
+      }]
+    }, true);
+  }
+
+  function renderChart5StoreContribution(contrib) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-pie');
+    var emptyEl = document.getElementById('empty-s1-pie');
+    var noteEl = document.getElementById('s1-pie-highlight-note');
+
+    if (contrib.selectedStoreName) {
+      noteEl.hidden = false;
+      noteEl.textContent = 'Menyorot: ' + contrib.selectedStoreName;
+    } else {
+      noteEl.hidden = true;
+    }
+
+    if (!contrib.slices.length || contrib.totalAreaNet <= 0) {
+      SPVDash.Exporter.disposeChart('chart-s1-pie');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-pie');
+
+    var hasSelection = Boolean(contrib.selectedStoreName);
+    var centerSliceIdx = 0;
+    if (hasSelection) {
+      for (var si = 0; si < contrib.slices.length; si++) {
+        if (contrib.slices[si].isSelected) {
+          centerSliceIdx = si;
+          break;
+        }
+      }
+    }
+    function donutLabelName(name) {
+      return shortStoreName(name)
+        .replace('AEON MALL DELTA MAS', 'DELTAMAS')
+        .replace('AEON MALL DELTAMAS', 'DELTAMAS')
+        .replace('AEON DELTAMAS', 'DELTAMAS')
+        .replace('RESINDA PARK MALL', 'RESINDA')
+        .replace('MALL LIPPO CIKARANG', 'LIPPO CKR');
+    }
+
+    var centerSlice = contrib.slices[centerSliceIdx] || contrib.slices[0];
+    var centerPct = centerSlice ? Number(centerSlice.sharePct.toFixed(1)) : 0;
+    var centerRingColor = th.piePalette[centerSliceIdx % th.piePalette.length] || th.accentBlue;
+    var centerTitleText = cfg.formatPct(centerPct);
+    var centerSubText = centerSlice
+      ? (hasSelection ? '' : 'Top: ') + donutLabelName(centerSlice.storeName) + '\n' +
+        cfg.formatCompactIDR(hasSelection ? centerSlice.value : contrib.totalAreaNet)
+      : '';
+
+    var seriesData = contrib.slices.map(function (s, idx) {
+      var color = th.piePalette[idx % th.piePalette.length];
+      return {
+        name: s.storeName,
+        value: Math.max(0, s.value),
+        rawNet: s.value,
+        sharePct: s.sharePct,
+        selected: s.isSelected,
+        itemStyle: {
+          color: color,
+          opacity: hasSelection && !s.isSelected ? 0.34 : 1,
+          borderColor: s.isSelected ? th.textPrimary : (th.isDark ? '#0C1A32' : '#FFFFFF'),
+          borderWidth: s.isSelected ? 2.5 : 1.5,
+          borderRadius: 8
+        }
+      };
+    });
+
+    chart.setOption({
+      animationDuration: 280,
+      title: {
+        text: centerTitleText,
+        subtext: centerSubText,
+        left: '49.5%',
+        top: '30.5%',
+        textAlign: 'center',
+        itemGap: 3,
+        textStyle: {
+          fontSize: 19,
+          fontWeight: 800,
+          color: th.textPrimary,
+          fontFamily: 'Plus Jakarta Sans, sans-serif'
+        },
+        subtextStyle: {
+          fontSize: 9,
+          fontWeight: 600,
+          lineHeight: 12.5,
+          color: th.textSecondary,
+          fontFamily: 'Plus Jakarta Sans, sans-serif'
+        }
+      },
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        formatter: function (p) {
+          if (p.seriesType === 'gauge') return '';
+          return '<strong>' + cfg.escapeHtml(p.name) + '</strong><br/>' +
+            'Kontribusi: <b>' + cfg.formatPct(p.data.sharePct) + '</b><br/>' +
+            'Total Net: <b>' + cfg.formatIDR(p.data.rawNet) + '</b>';
+        }
+      },
+      legend: {
+        type: 'plain',
+        orient: 'horizontal',
+        bottom: 0,
+        left: 'center',
+        itemGap: 8,
+        itemWidth: 10,
+        itemHeight: 8,
+        data: contrib.slices.map(function (s) { return s.storeName; }),
+        formatter: shortStoreName,
+        textStyle: { fontSize: 10, color: th.textSecondary, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+      },
+      series: [
+        {
+          name: 'Kontribusi Toko',
+          type: 'pie',
+          radius: ['46%', '56%'],
+          center: ['50%', '41%'],
+          startAngle: 95,
+          padAngle: 2,
+          minAngle: 4,
+          minShowLabelAngle: 0,
+          avoidLabelOverlap: true,
+          selectedMode: 'single',
+          selectedOffset: 7,
+          itemStyle: {
+            borderRadius: 8
+          },
+          labelLayout: {
+            hideOverlap: false,
+            moveOverlap: 'shiftY'
+          },
+          labelLine: {
+            show: true,
+            length: 8,
+            length2: 10,
+            smooth: 0.2
+          },
+          label: {
+            show: true,
+            formatter: function (p) {
+              return '{st|' + donutLabelName(p.name) + '} {pc|' + cfg.formatPct(p.data.sharePct) + '}';
+            },
+            rich: {
+              st: { fontSize: 9.6, fontWeight: 600, color: th.textSecondary, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              pc: { fontSize: 10.2, fontWeight: 800, color: th.textPrimary, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
+          },
+          data: seriesData
+        },
+        {
+          name: 'Cincin Fokus',
+          type: 'gauge',
+          center: ['50%', '41%'],
+          radius: '40%',
+          startAngle: 90,
+          endAngle: -270,
+          min: 0,
+          max: 100,
+          silent: true,
+          pointer: { show: false },
+          progress: {
+            show: true,
+            overlap: false,
+            roundCap: true,
+            clip: false,
+            itemStyle: {
+              color: centerRingColor
+            }
+          },
+          axisLine: {
+            roundCap: true,
+            lineStyle: {
+              width: 7,
+              color: [[1, th.isDark ? 'rgba(173, 212, 255, 0.12)' : 'rgba(30, 64, 175, 0.10)']]
+            }
+          },
+          splitLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { show: false },
+          title: { show: false },
+          detail: { show: false },
+          data: [{ value: Math.max(0, Math.min(100, centerPct)) }]
+        }
+      ]
+    }, true);
+  }
+
+  function renderAchievementChart(achievement) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-ach');
+    var emptyEl = document.getElementById('empty-s1-ach');
+
+    if (!achievement.hasTargetForPeriod || !achievement.rows.length) {
+      SPVDash.Exporter.disposeChart('chart-s1-ach');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-ach');
+    var ordered = achievement.rows.slice().reverse();
+
+    chart.setOption({
+      animationDuration: 280,
+      grid: { left: 10, right: 126, top: 14, bottom: 16, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'shadow' },
+        formatter: function (params) {
+          var row = ordered[params[0].dataIndex];
+          if (row.achPct == null) {
+            return '<strong>' + cfg.escapeHtml(row.storeName) + '</strong><br/>' +
+              'Actual: <b>' + cfg.formatIDR(row.actual) + '</b><br/>Target: <b>No target</b>';
+          }
+          return '<strong>' + cfg.escapeHtml(row.storeName) + '</strong><br/>' +
+            'Achievement: <b>' + cfg.formatPct(row.achPct) + '</b><br/>' +
+            'Actual: <b>' + cfg.formatIDR(row.actual) + '</b><br/>' +
+            'Target: <b>' + cfg.formatIDR(row.target) + '</b>';
+        }
+      },
+      xAxis: {
+        type: 'value',
+        show: false,
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false }
+      },
+      yAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: ordered.map(function (r) { return r.storeName; }),
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: {
+          color: th.textPrimary,
+          fontWeight: 600,
+          fontSize: 10.5,
+          width: 175,
+          overflow: 'truncate'
+        }
+      },
+      series: [{
+        name: 'Achievement %',
+        type: 'bar',
+        barMaxWidth: 22,
+        data: ordered.map(function (r) {
+          var isNoTarget = r.achPct == null;
+          var barVal = isNoTarget ? 0 : Number(r.achPct.toFixed(1));
+          var color = isNoTarget ? th.mutedLine
+            : r.achPct >= 100 ? th.accentEmerald
+              : r.achPct >= 70 ? th.accentBlue : th.accentRose;
+          return {
+            value: barVal,
+            rowMeta: r,
+            itemStyle: { color: color, borderRadius: [0, 10, 10, 0] }
+          };
+        }),
+        label: {
+          show: true,
+          position: 'right',
+          color: th.textPrimary,
+          fontWeight: 700,
+          fontSize: 10.5,
+          formatter: function (p) {
+            var rm = p.data.rowMeta;
+            if (rm.achPct == null) {
+              return cfg.formatCompactIDR(rm.actual) + ' (No target)';
+            }
+            return cfg.formatPct(rm.achPct) + ' (' + cfg.formatCompactIDR(rm.actual) + ')';
+          }
+        }
+      }]
+    }, true);
+  }
+
+  function renderBrandAchievementChart(brandAchievement) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-brand-ach');
+    var emptyEl = document.getElementById('empty-s1-brand-ach');
+
+    if (!brandAchievement || !brandAchievement.hasTargetForPeriod || !brandAchievement.rows.length) {
+      SPVDash.Exporter.disposeChart('chart-s1-brand-ach');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-brand-ach');
+    var rows = brandAchievement.rows;
+
+    var achValues = rows.map(function (r) { return r.achPct == null ? 0 : r.achPct; });
+    var maxAch = Math.max.apply(null, achValues.concat([0]));
+    var minAch = Math.min.apply(null, achValues.concat([0]));
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      grid: { left: 8, right: 8, top: 34, bottom: 16, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'shadow' },
+        formatter: function (params) {
+          var row = rows[params[0].dataIndex];
+          if (row.achPct == null) {
+            return '<strong>' + cfg.escapeHtml(row.brand) + '</strong><br/>' +
+              'DEVICE Net: <b>' + cfg.formatIDR(row.net) + '</b><br/>' +
+              'Target Brand: <b>No target</b>';
+          }
+          return '<strong>' + cfg.escapeHtml(row.brand) + '</strong><br/>' +
+            'Achievement: <b>' + cfg.formatPct(row.achPct) + '</b><br/>' +
+            'DEVICE Net: <b>' + cfg.formatIDR(row.net) + '</b><br/>' +
+            'Target Brand: <b>' + cfg.formatIDR(row.target) + '</b>';
+        }
+      },
+      xAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: rows.map(function (r) { return r.brand; }),
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: {
+          interval: 0,
+          margin: 8,
+          formatter: function (val, idx) {
+            var r = rows[idx];
+            var tStr = r && r.target != null ? compactNoRp(r.target) : '-';
+            var nStr = r ? compactNoRp(r.net) : '0';
+            return '{b|' + val + '}\n{t|T: ' + tStr + '}\n{n|N: ' + nStr + '}';
+          },
+          rich: {
+            b: { fontSize: 10.5, fontWeight: 600, color: th.textPrimary, lineHeight: 15, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            t: { fontSize: 8.5, fontWeight: 600, color: th.textMuted, lineHeight: 12, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+            n: { fontSize: 8.5, fontWeight: 700, color: th.accentBlue, lineHeight: 12, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+          }
+        }
+      },
+      yAxis: {
+        type: 'value',
+        show: false,
+        min: minAch < 0 ? minAch * 1.12 : 0,
+        max: maxAch > 0 ? maxAch * 1.15 : 100,
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false }
+      },
+      series: [{
+        name: 'Brand Achievement %',
+        type: 'bar',
+        barMaxWidth: 42,
+        data: rows.map(function (r) {
+          var isNoTarget = r.achPct == null;
+          var barVal = isNoTarget ? 0 : Number(r.achPct.toFixed(1));
+          var color = isNoTarget ? th.mutedLine
+            : r.achPct >= 100 ? th.accentEmerald
+              : r.achPct >= 70 ? th.accentBlue : th.accentRose;
+          return {
+            value: barVal,
+            rowMeta: r,
+            itemStyle: {
+              color: verticalGradient(color, hexToRgba(color, th.isDark ? 0.34 : 0.42)),
+              borderRadius: [10, 10, 0, 0]
+            }
+          };
+        }),
+        label: {
+          show: true,
+          position: 'top',
+          color: th.textPrimary,
+          fontWeight: 700,
+          fontSize: 10.5,
+          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          formatter: function (p) {
+            var rm = p.data.rowMeta;
+            return rm.achPct == null ? 'No target' : cfg.formatPct(rm.achPct);
+          }
+        }
+      }]
+    }, true);
+  }
+
+  function renderAllCharts(data) {
+    renderChart1BrandSales(data.brandSales);
+    renderBrandAchievementChart(data.brandAchievement);
+    renderChart2DailyTrend(data.dailyTrend);
+    renderMonthlyTrendChart(data.monthlyTrend);
+    renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary);
+    renderWeekdayAspRadar(data.weekdayAsp);
+    renderChart4AttachRate(data.attachRate);
+    renderBrandHeatmapChart(data.brandHeatmap);
+    renderChart5StoreContribution(data.storeContribution);
+    renderAchievementChart(data.achievement);
+  }
+
+  function updateAll() {
+    if (!currentDataset) return;
+    lastSectionData = SPVDash.DataEngine.getSection1Data(currentDataset, state);
+    renderKpis(lastSectionData.kpis);
+    renderAllCharts(lastSectionData);
+  }
+
+  function refreshTheme() {
+    if (lastSectionData) renderAllCharts(lastSectionData);
+  }
+
+  function getFiltersText() {
+    var cfg = SPVDash.Config;
+    var storeLabel = state.store === 'ALL' ? 'All Stores' : state.store;
+    if (currentDataset && state.store !== 'ALL') {
+      var found = currentDataset.storeList.find(function (s) { return s.key === state.store; });
+      if (found) storeLabel = found.name;
+    }
+    return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) + ' | Toko: ' + storeLabel;
+  }
+
+  function bindEvents() {
+    var dowBtns = document.querySelectorAll('[data-s1-dow]');
+    var hiBtn = document.getElementById('spot-high-btn');
+    var loBtn = document.getElementById('spot-low-btn');
+    var arTbody = document.getElementById('ar-tbody');
+    var hmBrandsWrap = document.getElementById('s1-hm-brands');
+    var exportBtn = document.getElementById('export-s1-btn');
+
+    hiBtn.addEventListener('click', function () {
+      if (!lastSectionData || !lastSectionData.dailyTrend.highestDay) return;
+      state.dailyHighlight = state.dailyHighlight === 'high' ? null : 'high';
+      renderChart2DailyTrend(lastSectionData.dailyTrend);
+    });
+
+    loBtn.addEventListener('click', function () {
+      if (!lastSectionData || !lastSectionData.dailyTrend.lowestDay) return;
+      state.dailyHighlight = state.dailyHighlight === 'low' ? null : 'low';
+      renderChart2DailyTrend(lastSectionData.dailyTrend);
+    });
+
+    arTbody.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-vas-toggle]');
+      if (!btn || !lastSectionData) return;
+      var key = btn.getAttribute('data-vas-toggle');
+      state.expandedVas[key] = !state.expandedVas[key];
+      renderChart4AttachRate(lastSectionData.attachRate);
+    });
+
+    hmBrandsWrap.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-hm-brand]');
+      if (!btn) return;
+      var nextBrand = btn.getAttribute('data-hm-brand');
+      if (nextBrand === state.heatmapBrand) return;
+      state.heatmapBrand = nextBrand;
+      renderHeatmapBrandPills();
+      updateAll();
+    });
+
+    for (var i = 0; i < dowBtns.length; i++) {
+      dowBtns[i].addEventListener('click', function (ev) {
+        var metric = ev.currentTarget.getAttribute('data-s1-dow');
+        if (metric === state.dowMetric) return;
+        state.dowMetric = metric;
+        for (var j = 0; j < dowBtns.length; j++) {
+          var isAct = dowBtns[j].getAttribute('data-s1-dow') === metric;
+          dowBtns[j].classList.toggle('is-active', isAct);
+          dowBtns[j].setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        }
+        if (lastSectionData) {
+          renderChart3DayOfWeek(lastSectionData.dayOfWeek, lastSectionData.dayOfWeekSummary);
+        }
+      });
+    }
+
+    exportBtn.addEventListener('click', async function () {
+      exportBtn.disabled = true;
+      try {
+        var secEl = document.getElementById('section-sales');
+        await SPVDash.Exporter.exportSectionPng(secEl, {
+          title: '1. Sales Overview',
+          filtersText: getFiltersText(),
+          updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
+          fileName: 'SPV-1-Sales-Overview-' + state.year + '.png'
+        });
+        SPVDash.Motion.toast('Export PNG 1. Sales Overview berhasil.', 'success');
+      } catch (err) {
+        SPVDash.Motion.toast(err.message || 'Gagal mengekspor 1. Sales Overview.', 'error');
+      } finally {
+        exportBtn.disabled = false;
+      }
+    });
+
+    var resizeTimer = null;
+    root.addEventListener('resize', function () {
+      if (!lastSectionData) return;
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        if (lastSectionData && lastSectionData.brandHeatmap) {
+          renderBrandHeatmapChart(lastSectionData.brandHeatmap);
+        }
+      }, 180);
+    });
+  }
+
+  var eventsBound = false;
+  function mount(dataset, gf) {
+    currentDataset = dataset;
+    if (!eventsBound) {
+      bindEvents();
+      eventsBound = true;
+    }
+    state.dailyHighlight = null;
+    syncFromGlobalFilters(dataset, gf);
+    updateAll();
+  }
+
+  function setGlobalFilters(gf) {
+    if (!currentDataset) return;
+    state.dailyHighlight = null;
+    syncFromGlobalFilters(currentDataset, gf);
+    updateAll();
+  }
+
+  SPVDash.Section1 = {
+    mount: mount,
+    setGlobalFilters: setGlobalFilters,
+    refreshTheme: refreshTheme,
+    getState: function () { return Object.assign({}, state, { months: state.months.slice() }); },
+    getLastData: function () { return lastSectionData; }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

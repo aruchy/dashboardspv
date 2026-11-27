@@ -1,0 +1,1682 @@
+/* ==========================================================================
+   SPV Sales & Stock Dashboard - Query & Aggregation Engine v2
+   Multi-month queries across all 5 sections in <50ms over pre-aggregated cubes.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  var SPVDash = (root.SPVDash = root.SPVDash || {});
+
+  function getConfig() {
+    return SPVDash.Config;
+  }
+
+  function daysInMonthUTC(year, month) {
+    return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  }
+
+  function makeMonthSelection(monthsInput, fallbackMonth) {
+    var cfg = getConfig();
+    var arr = cfg.normalizeMonthSelection(monthsInput);
+    if (!arr.length && fallbackMonth) {
+      arr = cfg.normalizeMonthSelection([fallbackMonth]);
+    }
+    var set = Object.create(null);
+    for (var i = 0; i < arr.length; i++) set[arr[i]] = true;
+    return { list: arr, set: set };
+  }
+
+  function getStoreIdByKey(dataset, storeKey) {
+    if (!storeKey || storeKey === 'ALL') return -1;
+    for (var i = 0; i < dataset.storeList.length; i++) {
+      if (dataset.storeList[i].key === storeKey) return dataset.storeList[i].id;
+    }
+    return -2;
+  }
+
+  function getBrandIdByKey(dataset, brandKey) {
+    if (!brandKey || brandKey === 'ALL') return -1;
+    for (var i = 0; i < dataset.brandList.length; i++) {
+      if (dataset.brandList[i].key === brandKey) return dataset.brandList[i].id;
+    }
+    return -2;
+  }
+
+  function getJenisIdByKey(dataset, jenisKey) {
+    if (!jenisKey || jenisKey === 'ALL') return -1;
+    var list = dataset.jenisList || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key === jenisKey) return list[i].id;
+    }
+    return -2;
+  }
+
+  function getBankIdByKey(dataset, bankKey) {
+    if (!bankKey || bankKey === 'ALL') return -1;
+    var list = dataset.bankList || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key === bankKey) return list[i].id;
+    }
+    return -2;
+  }
+
+  function parseWorkbookFile(file, onProgress) {
+    var emit = typeof onProgress === 'function' ? onProgress : function () {};
+    getConfig().assertLibrary('XLSX', 'SheetJS (xlsx)');
+
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onprogress = function (e) {
+        if (e.lengthComputable) {
+          emit(Math.min(6, Math.round((e.loaded / e.total) * 6)), 'Membaca file dari disk...');
+        }
+      };
+      reader.onerror = function () {
+        reject(new Error('Gagal membaca file Excel dari perangkat.'));
+      };
+      reader.onload = function () {
+        var buffer = reader.result;
+        if (typeof Worker !== 'undefined') {
+          try {
+            var worker = new Worker('./js/parser-worker.js');
+            worker.onmessage = function (ev) {
+              var msg = ev.data || {};
+              if (msg.type === 'progress') {
+                emit(msg.pct, msg.message);
+              } else if (msg.type === 'done') {
+                worker.terminate();
+                resolve(msg.dataset);
+              } else if (msg.type === 'error') {
+                worker.terminate();
+                reject(new Error(msg.message || 'Gagal memproses file Excel.'));
+              }
+            };
+            worker.onerror = function () {
+              worker.terminate();
+              runMainThreadFallback(buffer, file.name, emit, resolve, reject);
+            };
+            worker.postMessage({ arrayBuffer: buffer, fileName: file.name }, [buffer]);
+            return;
+          } catch (workerErr) {
+            // Fallback for restricted worker origins
+          }
+        }
+        runMainThreadFallback(buffer, file.name, emit, resolve, reject);
+      };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function runMainThreadFallback(buffer, fileName, emit, resolve, reject) {
+    emit(15, 'Memproses workbook Excel (mode langsung)...');
+    setTimeout(async function () {
+      try {
+        if (!SPVDash.ParserCore || typeof SPVDash.ParserCore.parseArrayBuffer !== 'function') {
+          throw new Error('Parser Excel belum termuat. Reload halaman.');
+        }
+        var ds = await SPVDash.ParserCore.parseArrayBuffer(buffer, fileName, emit, root.XLSX);
+        resolve(ds);
+      } catch (err) {
+        reject(err);
+      }
+    }, 30);
+  }
+
+  /* ------------------------------------------------------------------------
+     Section 1: Sales Overview (multi-select months + Monthly Trend + Brand Heatmap + VAS Brand)
+     ------------------------------------------------------------------------ */
+
+  function getSection1Data(dataset, filters) {
+    var cfg = getConfig();
+    var year = Number(filters.year);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var selectedMonths = msel.list;
+    var monthSet = msel.set;
+
+    var storeKey = filters.store || 'ALL';
+    var storeId = getStoreIdByKey(dataset, storeKey);
+    var hmBrand = filters.heatmapBrand && cfg.SEVEN_BRANDS.indexOf(filters.heatmapBrand) !== -1
+      ? filters.heatmapBrand
+      : cfg.SEVEN_BRANDS[0];
+    var hmBrandId = getBrandIdByKey(dataset, hmBrand);
+
+    var storeById = dataset.storeList;
+    var brandById = dataset.brandList;
+
+    var minSalesYm = Infinity;
+    var dailyLookup = Object.create(null); // "y|m|d" -> { net, qty, tx }
+    var selectedDayMap = Object.create(null); // "m|d" -> { net, qty, tx, devNet, devQty }
+    var monthlyAllLookup = Object.create(null); // "y|m" -> net (for selected store)
+    var monthlyAllHasData = Object.create(null); // "y|m" -> true if any store had sales in that month
+
+    var totalNet = 0;
+    var deviceNet = 0;
+    var deviceQty = 0;
+
+    // Single pass over salesDaily
+    var salesDaily = dataset.salesDaily;
+    for (var i = 0; i < salesDaily.length; i++) {
+      var r = salesDaily[i];
+      var ry = r[0], rm = r[1], rd = r[2], rStore = r[3];
+      var ym = ry * 100 + rm;
+      if (ym < minSalesYm) minSalesYm = ym;
+      monthlyAllHasData[ry + '|' + rm] = true;
+
+      if (storeId !== -1 && rStore !== storeId) continue;
+
+      var k = ry + '|' + rm + '|' + rd;
+      var slot = dailyLookup[k];
+      if (!slot) {
+        slot = { net: 0, qty: 0, tx: 0 };
+        dailyLookup[k] = slot;
+      }
+      slot.net += r[4];
+      slot.qty += r[5];
+      slot.tx += r[6];
+
+      var ymKey = ry + '|' + rm;
+      monthlyAllLookup[ymKey] = (monthlyAllLookup[ymKey] || 0) + r[4];
+
+      if (ry === year && monthSet[rm]) {
+        var mk = rm + '|' + rd;
+        var sDay = selectedDayMap[mk];
+        if (!sDay) {
+          sDay = { net: 0, qty: 0, tx: 0, devNet: 0, devQty: 0 };
+          selectedDayMap[mk] = sDay;
+        }
+        sDay.net += r[4];
+        sDay.qty += r[5];
+        sDay.tx += r[6];
+        sDay.devQty += r[7];
+        sDay.devNet += r[8];
+        totalNet += r[4];
+        deviceQty += r[7];
+        deviceNet += r[8];
+      }
+    }
+
+    // Chart 1: Sales by Brand + Static Brand Heatmap accumulation
+    var brandNetMap = Object.create(null);
+    for (var bi = 0; bi < cfg.SEVEN_BRANDS.length; bi++) {
+      brandNetMap[cfg.SEVEN_BRANDS[bi]] = 0;
+    }
+
+    // Full-year Store x Month matrix for Static Brand Heatmap; Chart 1 stays filtered
+    var hmCellMap = Object.create(null); // storeId|m -> { net, qty }
+
+    var smb = dataset.salesMonthBrand;
+    for (var mbi = 0; mbi < smb.length; mbi++) {
+      var mbr = smb[mbi];
+      if (mbr[0] !== year) continue;
+
+      if (mbr[3] === hmBrandId) {
+        var hKey = mbr[2] + '|' + mbr[1];
+        var hSlot = hmCellMap[hKey];
+        if (!hSlot) {
+          hSlot = { net: 0, qty: 0 };
+          hmCellMap[hKey] = hSlot;
+        }
+        hSlot.net += mbr[4];
+        hSlot.qty += mbr[5];
+      }
+
+      if (!monthSet[mbr[1]]) continue;
+      if (storeId !== -1 && mbr[2] !== storeId) continue;
+
+      var bKey = brandById[mbr[3]] ? brandById[mbr[3]].key : '';
+      if (brandNetMap[bKey] !== undefined) {
+        brandNetMap[bKey] += mbr[4];
+      }
+    }
+
+    var brandSalesTotal = 0;
+    for (var bsi = 0; bsi < cfg.SEVEN_BRANDS.length; bsi++) {
+      brandSalesTotal += brandNetMap[cfg.SEVEN_BRANDS[bsi]] || 0;
+    }
+
+    var brandSales = cfg.SEVEN_BRANDS.map(function (b) {
+      var val = brandNetMap[b] || 0;
+      return {
+        brand: b,
+        value: val,
+        sharePct: brandSalesTotal > 0 ? (val / brandSalesTotal) * 100 : 0
+      };
+    }).sort(function (a, b) {
+      return b.value - a.value;
+    });
+
+    // Build Static Brand Heatmap data (all stores alphabetical x 12 months Jan-Dec)
+    var hmAllMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    var hmStores = [];
+    for (var hsi = 0; hsi < storeById.length; hsi++) {
+      var stRow = storeById[hsi];
+      if (!stRow.hasSales && !stRow.hasTarget) continue;
+      hmStores.push({
+        id: stRow.id,
+        name: stRow.name,
+        isActive: storeId === -1 || stRow.id === storeId
+      });
+    }
+    hmStores.sort(function (a, b) {
+      return a.name.localeCompare(b.name, 'id');
+    });
+
+    var hmCells = [];
+    var hmYearMaxVal = 0;
+    var hmMinVal = Infinity;
+    var hmFilteredTotalNet = 0;
+    for (var sIdx = 0; sIdx < hmStores.length; sIdx++) {
+      var sObj = hmStores[sIdx];
+      for (var mIdx = 0; mIdx < hmAllMonths.length; mIdx++) {
+        var mo = hmAllMonths[mIdx];
+        var cell = hmCellMap[sObj.id + '|' + mo];
+        var val = cell ? cell.net : 0;
+        var qVal = cell ? cell.qty : 0;
+        var isCellActive = Boolean(monthSet[mo]) && sObj.isActive;
+        if (val > hmYearMaxVal) hmYearMaxVal = val;
+        if (val < hmMinVal) hmMinVal = val;
+        if (isCellActive) hmFilteredTotalNet += val;
+        hmCells.push({
+          xIdx: mIdx,
+          yIdx: sIdx,
+          month: mo,
+          storeId: sObj.id,
+          storeName: sObj.name,
+          value: val,
+          qty: qVal,
+          isActive: isCellActive
+        });
+      }
+    }
+
+    // Chart 2: Daily Sales Trend across selectedMonths (supports single or multi-month selection)
+    var multiMonthMode = selectedMonths.length > 1;
+    var days = [];
+    var dateKeys = [];
+    var isWeekend = [];
+    var weekdayNames = [];
+    var seriesA = [];
+    var seriesB = [];
+    var seriesBDetails = [];
+    var seriesC = [];
+    var highestDay = null;
+    var lowestDay = null;
+    var hasAnyTx = false;
+
+    for (var mi = 0; mi < selectedMonths.length; mi++) {
+      var curM = selectedMonths[mi];
+      var dInM = daysInMonthUTC(year, curM);
+      var mShort = cfg.MONTH_NAMES_ID[curM - 1] || String(curM);
+
+      var priorMonths = [];
+      for (var offset = 1; offset <= 3; offset++) {
+        var pm = curM - offset;
+        var py = year;
+        while (pm <= 0) {
+          pm += 12;
+          py -= 1;
+        }
+        if (py * 100 + pm >= minSalesYm) {
+          priorMonths.push({ y: py, m: pm, maxDays: daysInMonthUTC(py, pm) });
+        }
+      }
+
+      for (var day = 1; day <= dInM; day++) {
+        var cur = selectedDayMap[curM + '|' + day] || { net: 0, qty: 0, tx: 0, devNet: 0, devQty: 0 };
+        var utcDayTrend = new Date(Date.UTC(year, curM - 1, day)).getUTCDay();
+        var lbl = multiMonthMode ? (day + ' ' + mShort) : String(day);
+        days.push(lbl);
+        dateKeys.push({ year: year, month: curM, day: day, label: lbl });
+        isWeekend.push(utcDayTrend === 0 || utcDayTrend === 6);
+        weekdayNames.push(cfg.WEEKDAY_FULL[(utcDayTrend + 6) % 7]);
+        seriesA.push(cur.net);
+
+        var idxGlobal = seriesA.length - 1;
+        if (cur.tx > 0) {
+          hasAnyTx = true;
+          if (!highestDay || cur.net > highestDay.value) {
+            highestDay = { day: day, year: year, month: curM, value: cur.net, tx: cur.tx, idx: idxGlobal };
+          }
+          if (!lowestDay || cur.net < lowestDay.value) {
+            lowestDay = { day: day, year: year, month: curM, value: cur.net, tx: cur.tx, idx: idxGlobal };
+          }
+        }
+
+        var priorSum = 0;
+        var priorCnt = 0;
+        var priorLabels = [];
+        for (var pIdx = 0; pIdx < priorMonths.length; pIdx++) {
+          var pMo = priorMonths[pIdx];
+          if (day <= pMo.maxDays) {
+            var pData = dailyLookup[pMo.y + '|' + pMo.m + '|' + day];
+            var pVal = pData ? pData.net : 0;
+            priorSum += pVal;
+            priorCnt++;
+            priorLabels.push((cfg.MONTH_NAMES_ID[pMo.m - 1] || pMo.m) + ' ' + pMo.y + ': ' + cfg.formatIDR(pVal));
+          }
+        }
+        seriesB.push(priorCnt > 0 ? priorSum / priorCnt : null);
+        seriesBDetails.push({ count: priorCnt, breakdown: priorLabels });
+
+        // Trailing 10-day moving average
+        var wStart = Math.max(0, idxGlobal - 9);
+        var wSum = 0;
+        for (var wi = wStart; wi <= idxGlobal; wi++) {
+          wSum += seriesA[wi];
+        }
+        seriesC.push(wSum / (idxGlobal - wStart + 1));
+      }
+    }
+
+    // Monthly Trend + MoM Growth % across selected months
+    var monthlyTrend = selectedMonths.map(function (m) {
+      var curNet = monthlyAllLookup[year + '|' + m] || 0;
+      var prevM = m - 1;
+      var prevY = year;
+      if (prevM <= 0) {
+        prevM = 12;
+        prevY -= 1;
+      }
+      var hasPrevMonthInDataset = Boolean(monthlyAllHasData[prevY + '|' + prevM]);
+      var prevNet = hasPrevMonthInDataset ? (monthlyAllLookup[prevY + '|' + prevM] || 0) : null;
+      var momPct = (prevNet != null && prevNet !== 0) ? ((curNet - prevNet) / Math.abs(prevNet)) * 100 : null;
+      return {
+        year: year,
+        month: m,
+        label: cfg.MONTH_NAMES_ID[m - 1] || String(m),
+        fullLabel: cfg.formatMonthYear(year, m),
+        net: curNet,
+        prevYear: prevY,
+        prevMonth: prevM,
+        prevLabel: cfg.formatMonthYear(prevY, prevM),
+        prevNet: prevNet,
+        momPct: momPct
+      };
+    });
+
+    // Chart 3: Average by Day of Week (DEVICE only, Mon..Sun across ALL calendar occurrences in selected months)
+    var dowBuckets = [];
+    for (var wi2 = 0; wi2 < 7; wi2++) {
+      dowBuckets.push({
+        label: cfg.WEEKDAY_LABELS[wi2],
+        fullLabel: cfg.WEEKDAY_FULL[wi2],
+        occurrences: 0,
+        totalValue: 0,
+        totalQty: 0,
+        avgValue: 0,
+        avgQty: 0
+      });
+    }
+    for (var mi2 = 0; mi2 < selectedMonths.length; mi2++) {
+      var m2 = selectedMonths[mi2];
+      var dCount2 = daysInMonthUTC(year, m2);
+      for (var day2 = 1; day2 <= dCount2; day2++) {
+        var utcDay = new Date(Date.UTC(year, m2 - 1, day2)).getUTCDay();
+        var monIdx = (utcDay + 6) % 7;
+        var sDay2 = selectedDayMap[m2 + '|' + day2];
+        dowBuckets[monIdx].occurrences += 1;
+        if (sDay2) {
+          dowBuckets[monIdx].totalValue += sDay2.devNet;
+          dowBuckets[monIdx].totalQty += sDay2.devQty;
+        }
+      }
+    }
+    for (var di = 0; di < 7; di++) {
+      var occ = dowBuckets[di].occurrences;
+      dowBuckets[di].avgValue = occ > 0 ? dowBuckets[di].totalValue / occ : 0;
+      dowBuckets[di].avgQty = occ > 0 ? dowBuckets[di].totalQty / occ : 0;
+    }
+
+    function summarizeDowRange(indices) {
+      var occSum = 0, valSum = 0, qtySum = 0;
+      for (var ii = 0; ii < indices.length; ii++) {
+        var b = dowBuckets[indices[ii]];
+        occSum += b.occurrences;
+        valSum += b.totalValue;
+        qtySum += b.totalQty;
+      }
+      return {
+        occurrences: occSum,
+        totalValue: valSum,
+        totalQty: qtySum,
+        avgValue: occSum > 0 ? valSum / occSum : 0,
+        avgQty: occSum > 0 ? qtySum / occSum : 0
+      };
+    }
+
+    var dayOfWeekSummary = {
+      weekday: summarizeDowRange([0, 1, 2, 3]),
+      weekend: summarizeDowRange([4, 5, 6]),
+      overall: summarizeDowRange([0, 1, 2, 3, 4, 5, 6])
+    };
+
+    var radarDays = [];
+    var maxAsp = 0;
+    var hasRadarData = false;
+    var peakDay = null;
+    var lowDay = null;
+    for (var ri = 0; ri < 7; ri++) {
+      var rb = dowBuckets[ri];
+      var asp = rb.totalQty > 0 ? rb.totalValue / rb.totalQty : 0;
+      var dayObj = {
+        label: rb.label,
+        fullLabel: rb.fullLabel,
+        net: rb.totalValue,
+        qty: rb.totalQty,
+        asp: asp
+      };
+      radarDays.push(dayObj);
+      if (rb.totalQty > 0) {
+        hasRadarData = true;
+        if (asp > maxAsp) maxAsp = asp;
+        if (!peakDay || asp > peakDay.asp) peakDay = dayObj;
+        if (!lowDay || asp < lowDay.asp) lowDay = dayObj;
+      }
+    }
+
+    // Chart 4: Attach Rate & Value + Expandable Brand Breakdown for VAS Insurance & Provider
+    var accMap = Object.create(null);
+    var accTotalQty = 0, accTotalNet = 0;
+    var vasInsQty = 0, vasInsNet = 0;
+    var vasProvQty = 0, vasProvNet = 0;
+    var vasTotalQty = 0, vasTotalNet = 0;
+
+    var smc = dataset.salesMonthCat;
+    for (var ci = 0; ci < smc.length; ci++) {
+      var cr = smc[ci];
+      if (cr[0] !== year || !monthSet[cr[1]]) continue;
+      if (storeId !== -1 && cr[2] !== storeId) continue;
+
+      var c3 = cr[3];
+      var c2 = cr[4] || 'LAINNYA';
+      var cQty = cr[5];
+      var cNet = cr[6];
+
+      if (c3 === 1) {
+        accTotalQty += cQty;
+        accTotalNet += cNet;
+        if (!accMap[c2]) accMap[c2] = { name: c2, qty: 0, net: 0 };
+        accMap[c2].qty += cQty;
+        accMap[c2].net += cNet;
+      } else if (c3 === 2) {
+        vasTotalQty += cQty;
+        vasTotalNet += cNet;
+        if (c2 === 'INSURANCE') {
+          vasInsQty += cQty;
+          vasInsNet += cNet;
+        } else {
+          vasProvQty += cQty;
+          vasProvNet += cNet;
+        }
+      }
+    }
+
+    var insBrandMap = Object.create(null);
+    var provBrandMap = Object.create(null);
+    var smvb = dataset.salesMonthVasBrand || [];
+    for (var vbi = 0; vbi < smvb.length; vbi++) {
+      var vbr = smvb[vbi];
+      if (vbr[0] !== year || !monthSet[vbr[1]]) continue;
+      if (storeId !== -1 && vbr[2] !== storeId) continue;
+      var grp = vbr[3]; // 0 = Insurance, 1 = Provider
+      var bLabel = brandById[vbr[4]] ? brandById[vbr[4]].key : 'LAINNYA';
+      var targetMap = grp === 0 ? insBrandMap : provBrandMap;
+      if (!targetMap[bLabel]) targetMap[bLabel] = { brand: bLabel, qty: 0, net: 0 };
+      targetMap[bLabel].qty += vbr[5];
+      targetMap[bLabel].net += vbr[6];
+    }
+
+    function calcAr(qty) {
+      return deviceQty > 0 ? (qty / deviceQty) * 100 : 0;
+    }
+
+    function buildVasBrands(mapObj) {
+      return Object.values(mapObj).map(function (b) {
+        return { brand: b.brand, qty: b.qty, net: b.net, ar: calcAr(b.qty) };
+      }).sort(function (a, b) {
+        return b.qty - a.qty || b.net - a.net;
+      });
+    }
+
+    var accSubs = Object.keys(accMap).map(function (k) {
+      var item = accMap[k];
+      return { name: item.name, qty: item.qty, net: item.net, ar: calcAr(item.qty) };
+    }).sort(function (a, b) {
+      return b.ar - a.ar || b.net - a.net;
+    });
+
+    var vasSubs = [];
+    if (vasInsQty > 0 || vasInsNet !== 0) {
+      vasSubs.push({
+        key: 'insurance',
+        name: 'Insurance',
+        qty: vasInsQty,
+        net: vasInsNet,
+        ar: calcAr(vasInsQty),
+        brands: buildVasBrands(insBrandMap)
+      });
+    }
+    if (vasProvQty > 0 || vasProvNet !== 0) {
+      vasSubs.push({
+        key: 'provider',
+        name: 'Provider',
+        qty: vasProvQty,
+        net: vasProvNet,
+        ar: calcAr(vasProvQty),
+        brands: buildVasBrands(provBrandMap)
+      });
+    }
+    vasSubs.sort(function (a, b) { return b.ar - a.ar; });
+
+    // Chart 5: Store Contribution (all stores for Year + selectedMonths, highlighting selected store)
+    var storeNetAll = Object.create(null);
+    var totalAreaNet = 0;
+    for (var sdi = 0; sdi < salesDaily.length; sdi++) {
+      var sdr = salesDaily[sdi];
+      if (sdr[0] === year && monthSet[sdr[1]]) {
+        storeNetAll[sdr[3]] = (storeNetAll[sdr[3]] || 0) + sdr[4];
+        totalAreaNet += sdr[4];
+      }
+    }
+    var storeContribution = [];
+    for (var si2 = 0; si2 < storeById.length; si2++) {
+      var stObj = storeById[si2];
+      var sVal = storeNetAll[stObj.id] || 0;
+      var isSel = storeId !== -1 && stObj.id === storeId;
+      if (sVal !== 0 || isSel) {
+        storeContribution.push({
+          storeId: stObj.id,
+          storeKey: stObj.key,
+          storeName: stObj.name,
+          value: sVal,
+          sharePct: totalAreaNet > 0 ? (sVal / totalAreaNet) * 100 : 0,
+          isSelected: isSel
+        });
+      }
+    }
+    storeContribution.sort(function (a, b) { return b.value - a.value; });
+
+    // Achievement per Store & Achievement by Brand (summed across selectedMonths)
+    var targetByStore = Object.create(null);
+    var brandTargetMap = Object.create(null);
+    for (var bti = 0; bti < cfg.SEVEN_BRANDS.length; bti++) {
+      brandTargetMap[cfg.SEVEN_BRANDS[bti]] = 0;
+    }
+    var targetedStoreSet = Object.create(null);
+    var hasTargetForPeriod = false;
+    for (var ti = 0; ti < dataset.targets.length; ti++) {
+      var tg = dataset.targets[ti];
+      if (tg.year === year && monthSet[tg.month]) {
+        hasTargetForPeriod = true;
+        targetByStore[tg.storeId] = (targetByStore[tg.storeId] || 0) + tg.totalTarget;
+        if (storeId === -1 || tg.storeId === storeId) {
+          if (tg.totalTarget > 0) targetedStoreSet[tg.storeId] = true;
+          for (var btIdx = 0; btIdx < cfg.SEVEN_BRANDS.length; btIdx++) {
+            var brandKey = cfg.SEVEN_BRANDS[btIdx];
+            brandTargetMap[brandKey] += tg.brands[brandKey] || 0;
+          }
+        }
+      }
+    }
+
+    var achievementRows = [];
+    var achActualSum = 0;
+    var achTargetSum = 0;
+    if (hasTargetForPeriod) {
+      for (var asi = 0; asi < storeById.length; asi++) {
+        var stItem = storeById[asi];
+        if (!stItem.hasSales && !stItem.hasTarget) continue;
+        if (storeId !== -1 && stItem.id !== storeId) continue;
+
+        var actual = storeNetAll[stItem.id] || 0;
+        var tgt = targetByStore[stItem.id] > 0 ? targetByStore[stItem.id] : null;
+        var pct = tgt != null ? (actual / tgt) * 100 : null;
+        if (tgt != null) {
+          achActualSum += actual;
+          achTargetSum += tgt;
+        }
+        achievementRows.push({
+          storeId: stItem.id,
+          storeName: stItem.name,
+          actual: actual,
+          target: tgt,
+          achPct: pct
+        });
+      }
+      achievementRows.sort(function (a, b) {
+        if (a.achPct == null && b.achPct == null) return b.actual - a.actual;
+        if (a.achPct == null) return 1;
+        if (b.achPct == null) return -1;
+        return b.achPct - a.achPct;
+      });
+    }
+
+    var brandAchievementRows = [];
+    if (hasTargetForPeriod) {
+      brandAchievementRows = cfg.SEVEN_BRANDS.map(function (b) {
+        var bNet = brandNetMap[b] || 0;
+        var bTgt = brandTargetMap[b] > 0 ? brandTargetMap[b] : null;
+        return {
+          brand: b,
+          net: bNet,
+          target: bTgt,
+          achPct: bTgt != null ? (bNet / bTgt) * 100 : null
+        };
+      }).sort(function (a, b) {
+        if (a.achPct == null && b.achPct == null) return b.net - a.net;
+        if (a.achPct == null) return 1;
+        if (b.achPct == null) return -1;
+        return b.achPct - a.achPct;
+      });
+    }
+
+    var overallAchPct = null;
+    var overallTarget = null;
+    if (hasTargetForPeriod && achTargetSum > 0) {
+      overallAchPct = (achActualSum / achTargetSum) * 100;
+      overallTarget = achTargetSum;
+    }
+
+    // Estimasi % Achievement for active current period (hidden for past months)
+    var now = (filters && filters._nowDate instanceof Date) ? filters._nowDate : new Date();
+    var nowYear = now.getFullYear();
+    var nowMonth = now.getMonth() + 1;
+    var nowDay = Math.max(1, now.getDate());
+    var lastSelectedMo = selectedMonths[selectedMonths.length - 1];
+    var isPastPeriod = (year < nowYear) || (year === nowYear && lastSelectedMo < nowMonth);
+    var includesCurrentMonth = (year === nowYear) && Boolean(monthSet[nowMonth]);
+    var hasFutureMonth = (year > nowYear) || (year === nowYear && lastSelectedMo > nowMonth);
+
+    var estimasiAchPct = null;
+    var estimasiMeta = null;
+    if (!isPastPeriod && includesCurrentMonth && !hasFutureMonth && overallTarget != null && overallTarget > 0) {
+      var elapsedDays = 0;
+      var totalPeriodDays = 0;
+      for (var emi = 0; emi < selectedMonths.length; emi++) {
+        var em = selectedMonths[emi];
+        var dim = daysInMonthUTC(year, em);
+        totalPeriodDays += dim;
+        if (em < nowMonth) {
+          elapsedDays += dim;
+        } else if (em === nowMonth) {
+          elapsedDays += Math.min(nowDay, dim);
+        }
+      }
+      if (elapsedDays > 0 && totalPeriodDays > 0) {
+        estimasiAchPct = (((achActualSum / elapsedDays) * totalPeriodDays) / overallTarget) * 100;
+        estimasiMeta = {
+          elapsedDays: elapsedDays,
+          totalDays: totalPeriodDays,
+          currentDay: nowDay,
+          isMultiMonth: selectedMonths.length > 1
+        };
+      }
+    }
+
+    return {
+      selectedMonths: selectedMonths,
+      hasSalesData: hasAnyTx || totalNet !== 0 || deviceQty !== 0,
+      kpis: {
+        totalNet: totalNet,
+        deviceNet: deviceNet,
+        deviceQty: deviceQty,
+        overallAchPct: overallAchPct,
+        overallTarget: overallTarget,
+        estimasiAchPct: estimasiAchPct,
+        estimasiMeta: estimasiMeta,
+        targetedStoreCount: Object.keys(targetedStoreSet).length,
+        monthCount: selectedMonths.length,
+        accArPct: calcAr(accTotalQty),
+        accNet: accTotalNet,
+        vasArPct: calcAr(vasTotalQty),
+        vasNet: vasTotalNet
+      },
+      brandSales: brandSales,
+      dailyTrend: {
+        multiMonthMode: multiMonthMode,
+        days: days,
+        dateKeys: dateKeys,
+        isWeekend: isWeekend,
+        weekdayNames: weekdayNames,
+        seriesA: seriesA,
+        seriesB: seriesB,
+        seriesBDetails: seriesBDetails,
+        seriesC: seriesC,
+        highestDay: highestDay,
+        lowestDay: lowestDay
+      },
+      monthlyTrend: monthlyTrend,
+      dayOfWeek: dowBuckets,
+      dayOfWeekSummary: dayOfWeekSummary,
+      weekdayAsp: {
+        hasData: hasRadarData,
+        days: radarDays,
+        maxAsp: maxAsp,
+        peakDay: peakDay,
+        lowDay: lowDay
+      },
+      attachRate: {
+        deviceQty: deviceQty,
+        acc: { qty: accTotalQty, net: accTotalNet, ar: calcAr(accTotalQty), rows: accSubs },
+        vas: { qty: vasTotalQty, net: vasTotalNet, ar: calcAr(vasTotalQty), rows: vasSubs }
+      },
+      brandHeatmap: {
+        brand: hmBrand,
+        year: year,
+        months: hmAllMonths.map(function (m) {
+          return {
+            month: m,
+            label: cfg.MONTH_NAMES_ID[m - 1] || String(m),
+            fullLabel: cfg.formatMonthYear(year, m),
+            isActive: Boolean(monthSet[m])
+          };
+        }),
+        stores: hmStores,
+        cells: hmCells,
+        maxVal: hmYearMaxVal,
+        minVal: Number.isFinite(hmMinVal) ? hmMinVal : 0,
+        totalNet: hmFilteredTotalNet,
+        activeStoreId: storeId
+      },
+      storeContribution: {
+        totalAreaNet: totalAreaNet,
+        selectedStoreName: storeId >= 0 && storeById[storeId] ? storeById[storeId].name : null,
+        slices: storeContribution
+      },
+      achievement: {
+        hasTargetForPeriod: hasTargetForPeriod,
+        rows: achievementRows
+      },
+      brandAchievement: {
+        hasTargetForPeriod: hasTargetForPeriod,
+        rows: brandAchievementRows
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     Section 2: Top SKU (Top 10 Chart + Top 20 Table) + CATEGORY 2 + Weekday ASP Radar
+     ------------------------------------------------------------------------ */
+
+  function getSection2Data(dataset, filters) {
+    var cfg = getConfig();
+    var year = Number(filters.year);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var monthSet = msel.set;
+
+    var storeId = getStoreIdByKey(dataset, filters.store || 'ALL');
+    var brandId = getBrandIdByKey(dataset, filters.brand || 'ALL');
+    var cat2Filter = filters.cat2 && filters.cat2 !== 'ALL' ? cfg.normStr(filters.cat2) : 'ALL';
+
+    var filteredDeviceQty = 0;
+    var filteredDeviceNet = 0;
+    var smbc = dataset.salesMonthBrandCat2 || [];
+    for (var i = 0; i < smbc.length; i++) {
+      var mbr = smbc[i];
+      if (mbr[0] !== year || !monthSet[mbr[1]]) continue;
+      if (storeId !== -1 && mbr[2] !== storeId) continue;
+      if (brandId !== -1 && mbr[3] !== brandId) continue;
+      if (cat2Filter !== 'ALL' && mbr[4] !== cat2Filter) continue;
+      filteredDeviceNet += mbr[5];
+      filteredDeviceQty += mbr[6];
+    }
+
+    var skuMap = Object.create(null);
+    var sms = dataset.salesMonthSku;
+    for (var si = 0; si < sms.length; si++) {
+      var r = sms[si];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+      if (brandId !== -1 && r[3] !== brandId) continue;
+      if (cat2Filter !== 'ALL' && r[4] !== cat2Filter) continue;
+
+      var skuId = r[5];
+      var acc = skuMap[skuId];
+      if (!acc) {
+        var meta = dataset.skuList[skuId];
+        var bName = dataset.brandList[r[3]] ? dataset.brandList[r[3]].key : '';
+        acc = {
+          skuId: skuId,
+          sku: meta ? meta.name : String(skuId),
+          brand: bName,
+          cat2: r[4] || '',
+          qty: 0,
+          net: 0
+        };
+        skuMap[skuId] = acc;
+      }
+      acc.qty += r[6];
+      acc.net += r[7];
+    }
+
+    var allSkus = Object.values(skuMap).map(function (item) {
+      return {
+        sku: item.sku,
+        brand: item.brand,
+        cat2: item.cat2,
+        qty: item.qty,
+        net: item.net,
+        shareQtyPct: filteredDeviceQty > 0 ? (item.qty / filteredDeviceQty) * 100 : 0,
+        shareValPct: filteredDeviceNet > 0 ? (item.net / filteredDeviceNet) * 100 : 0
+      };
+    });
+
+    var topQty = allSkus.slice().sort(function (a, b) {
+      return b.qty - a.qty || b.net - a.net;
+    }).slice(0, 20);
+
+    var topValue = allSkus.slice().sort(function (a, b) {
+      return b.net - a.net || b.qty - a.qty;
+    }).slice(0, 20);
+
+    return {
+      selectedMonths: msel.list,
+      filteredDeviceQty: filteredDeviceQty,
+      filteredDeviceNet: filteredDeviceNet,
+      topQty: topQty,
+      topValue: topValue
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     Section 3: Stock Treemap (SKU 2, QTY) & SKU 2 Runrate Panels
+     ------------------------------------------------------------------------ */
+
+  function getLatestSalesPeriod(dataset) {
+    var years = dataset.meta.years || [];
+    if (!years.length) return { year: null, month: null };
+    var ly = years[years.length - 1];
+    var ms = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[ly]) || [];
+    return { year: ly, month: ms.length ? ms[ms.length - 1] : null };
+  }
+
+  function computeWindowDaysForPeriod(year, monthsList, maxYmd) {
+    var maxParts = maxYmd ? maxYmd.split('-').map(Number) : null;
+    var total = 0;
+    for (var i = 0; i < monthsList.length; i++) {
+      var m = monthsList[i];
+      var dim = daysInMonthUTC(year, m);
+      if (maxParts && maxParts[0] === year && maxParts[1] === m && maxParts[2] < dim) {
+        total += maxParts[2];
+      } else {
+        total += dim;
+      }
+    }
+    return Math.max(1, total);
+  }
+
+  function getSection3Data(dataset, filters) {
+    var cfg = getConfig();
+    var yearsAvail = dataset.meta.years || [];
+    var fallbackYear = yearsAvail.length ? yearsAvail[yearsAvail.length - 1] : 2026;
+    var year = Number(filters.year || fallbackYear);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var selectedMonths = msel.list;
+    var monthSet = msel.set;
+
+    var brandKey = filters.brand || 'ALL';
+    var storeKey = filters.store || 'ALL';
+    var storeId = getStoreIdByKey(dataset, storeKey);
+    var brandId = getBrandIdByKey(dataset, brandKey);
+
+    // 1. Target reference (summed across selected months for Store & Brand filters)
+    var targetTotal = 0;
+    var periodFoundInTarget = false;
+    for (var ti = 0; ti < dataset.targets.length; ti++) {
+      var tg = dataset.targets[ti];
+      if (tg.year === year && monthSet[tg.month]) {
+        periodFoundInTarget = true;
+        if (storeId === -1 || tg.storeId === storeId) {
+          if (brandKey === 'ALL') {
+            targetTotal += tg.targetDevice || 0;
+          } else if (tg.brands && tg.brands[brandKey] !== undefined) {
+            targetTotal += tg.brands[brandKey] || 0;
+          }
+        }
+      }
+    }
+
+    // 2. Stock Valuation & Treemap grouped by Brand -> SKU 2 (QTY)
+    var totalStockValue = 0;
+    var totalStockUnits = 0;
+    var totalUnpricedUnits = 0;
+    var missingSku2Units = 0;
+
+    var stockBySku2 = Object.create(null); // sku2Id -> qty
+    var stockByCatSku2 = Object.create(null); // cat2 -> { sku2Id -> { brandKey, qty } }
+    var treemapBrandMap = Object.create(null); // brandKey -> { name, value, stockValue, childrenMap }
+
+    for (var si = 0; si < dataset.stockAgg.length; si++) {
+      var sr = dataset.stockAgg[si];
+      if (storeId !== -1 && sr[0] !== storeId) continue;
+      if (brandId !== -1 && sr[1] !== brandId) continue;
+
+      var sBrandKey = dataset.brandList[sr[1]] ? dataset.brandList[sr[1]].key : 'LAINNYA';
+      var sCat2 = sr[2] || 'LAINNYA';
+      var sSkuId = sr[3];
+      var sSku2Id = sr[4];
+      var units = sr[5];
+
+      totalStockUnits += units;
+      if (sSku2Id !== -1) {
+        stockBySku2[sSku2Id] = (stockBySku2[sSku2Id] || 0) + units;
+        if (cfg.RUNRATE_CATEGORIES.indexOf(sCat2) !== -1) {
+          if (!stockByCatSku2[sCat2]) stockByCatSku2[sCat2] = Object.create(null);
+          if (!stockByCatSku2[sCat2][sSku2Id]) {
+            stockByCatSku2[sCat2][sSku2Id] = { brand: sBrandKey, qty: 0 };
+          }
+          stockByCatSku2[sCat2][sSku2Id].qty += units;
+        }
+      } else {
+        missingSku2Units += units;
+      }
+
+      var unitPrice = sSkuId !== -1 && dataset.skuList[sSkuId] ? dataset.skuList[sSkuId].unitPrice : null;
+      var val = 0;
+      if (unitPrice != null) {
+        val = units * unitPrice;
+        totalStockValue += val;
+      } else {
+        totalUnpricedUnits += units;
+      }
+
+      if (units <= 0) continue;
+      var sku2Meta = sSku2Id !== -1 ? dataset.sku2List[sSku2Id] : null;
+      var sku2Label = sku2Meta ? sku2Meta.name : '(Tanpa SKU 2)';
+      var sku2MapKey = sSku2Id !== -1 ? String(sSku2Id) : '__MISSING__';
+
+      if (!treemapBrandMap[sBrandKey]) {
+        treemapBrandMap[sBrandKey] = {
+          name: sBrandKey,
+          value: 0,
+          stockValue: 0,
+          childrenMap: Object.create(null)
+        };
+      }
+      var brNode = treemapBrandMap[sBrandKey];
+      brNode.value += units;
+      brNode.stockValue += val;
+
+      if (!brNode.childrenMap[sku2MapKey]) {
+        brNode.childrenMap[sku2MapKey] = {
+          name: sku2Label,
+          brand: sBrandKey,
+          cat2: sCat2,
+          value: 0,
+          stockValue: 0
+        };
+      }
+      brNode.childrenMap[sku2MapKey].value += units;
+      brNode.childrenMap[sku2MapKey].stockValue += val;
+    }
+
+    var distinctSku2Count = Object.keys(stockBySku2).length;
+    var treemapData = Object.values(treemapBrandMap)
+      .map(function (bNode) {
+        var children = Object.values(bNode.childrenMap)
+          .map(function (c) {
+            return {
+              name: c.name,
+              brand: c.brand,
+              cat2: c.cat2,
+              value: c.value,
+              stockValue: c.stockValue,
+              sharePct: totalStockUnits > 0 ? (c.value / totalStockUnits) * 100 : 0
+            };
+          })
+          .sort(function (a, b) { return b.value - a.value; });
+        return {
+          name: bNode.name,
+          value: bNode.value,
+          stockValue: bNode.stockValue,
+          sharePct: totalStockUnits > 0 ? (bNode.value / totalStockUnits) * 100 : 0,
+          children: children
+        };
+      })
+      .sort(function (a, b) { return b.value - a.value; });
+
+    // 3. Runrate Tables grouped by SKU 2 (HP, TABLET, WEARABLE, LAPTOP)
+    var latestPeriod = getLatestSalesPeriod(dataset);
+    var useDefault3m = selectedMonths.length === 1 &&
+      year === latestPeriod.year &&
+      selectedMonths[0] === latestPeriod.month &&
+      dataset.runrate3mSku2 &&
+      dataset.runrate3mSku2.length > 0;
+
+    var catSkuMaps = {};
+    for (var ci = 0; ci < cfg.RUNRATE_CATEGORIES.length; ci++) {
+      catSkuMaps[cfg.RUNRATE_CATEGORIES[ci]] = Object.create(null);
+    }
+
+    var daysWindow = 1;
+    var runrateLabel = '';
+
+    if (useDefault3m) {
+      daysWindow = dataset.meta.runrateWindow.days || 92;
+      runrateLabel = 'Periode runrate 3 bulan terakhir: ' +
+        (dataset.meta.runrateWindow.start || '-') + ' s/d ' +
+        (dataset.meta.runrateWindow.end || '-') + ' (' + daysWindow + ' hari)';
+
+      var rr = dataset.runrate3mSku2;
+      for (var rri = 0; rri < rr.length; rri++) {
+        var rec = rr[rri];
+        if (storeId !== -1 && rec[0] !== storeId) continue;
+        if (brandId !== -1 && rec[1] !== brandId) continue;
+        var cat2 = rec[2];
+        if (!catSkuMaps[cat2]) continue;
+
+        var rSku2Id = rec[3];
+        var existing = catSkuMaps[cat2][rSku2Id];
+        if (!existing) {
+          var metaSku2 = dataset.sku2List[rSku2Id];
+          var bName2 = dataset.brandList[rec[1]] ? dataset.brandList[rec[1]].key : '';
+          existing = {
+            sku2Id: rSku2Id,
+            sku2: metaSku2 ? metaSku2.name : String(rSku2Id),
+            brand: bName2,
+            qtyPeriod: 0
+          };
+          catSkuMaps[cat2][rSku2Id] = existing;
+        }
+        existing.qtyPeriod += rec[4];
+      }
+    } else if (selectedMonths.length === 1) {
+      // Rolling 3 calendar months ending at selected (year, month)
+      var endM = selectedMonths[0];
+      var winSet = Object.create(null);
+      var winDays = 0;
+      var winPairs = [];
+      for (var off = 2; off >= 0; off--) {
+        var wm = endM - off;
+        var wy = year;
+        while (wm <= 0) { wm += 12; wy -= 1; }
+        winSet[wy + '|' + wm] = true;
+        winPairs.push({ y: wy, m: wm });
+        winDays += computeWindowDaysForPeriod(wy, [wm], dataset.meta.dateRange.max);
+      }
+      daysWindow = Math.max(1, winDays);
+      var firstWin = winPairs[0];
+      var lastWin = winPairs[winPairs.length - 1];
+      runrateLabel = 'Runrate 3 bln (' + cfg.MONTH_NAMES_ID[firstWin.m - 1] + ' ' + firstWin.y +
+        ' s/d ' + cfg.MONTH_NAMES_ID[lastWin.m - 1] + ' ' + lastWin.y + ', ' + daysWindow + ' hari)';
+
+      var sms2 = dataset.salesMonthSku2 || [];
+      for (var s2i = 0; s2i < sms2.length; s2i++) {
+        var sr2 = sms2[s2i];
+        if (!winSet[sr2[0] + '|' + sr2[1]]) continue;
+        if (storeId !== -1 && sr2[2] !== storeId) continue;
+        if (brandId !== -1 && sr2[3] !== brandId) continue;
+        var c2b = sr2[4];
+        if (!catSkuMaps[c2b]) continue;
+
+        var id2 = sr2[5];
+        var ex2 = catSkuMaps[c2b][id2];
+        if (!ex2) {
+          var m2Obj = dataset.sku2List[id2];
+          var b2Name = dataset.brandList[sr2[3]] ? dataset.brandList[sr2[3]].key : '';
+          ex2 = {
+            sku2Id: id2,
+            sku2: m2Obj ? m2Obj.name : String(id2),
+            brand: b2Name,
+            qtyPeriod: 0
+          };
+          catSkuMaps[c2b][id2] = ex2;
+        }
+        ex2.qtyPeriod += sr2[6];
+      }
+    } else {
+      // Multi-month selection: compute runrate directly across the selected months
+      daysWindow = computeWindowDaysForPeriod(year, selectedMonths, dataset.meta.dateRange.max);
+      runrateLabel = 'Runrate periode terpilih: ' + cfg.formatSelectedMonthsLabel(year, selectedMonths, true) + ' (' + daysWindow + ' hari)';
+
+      var sms2m = dataset.salesMonthSku2 || [];
+      for (var m2i = 0; m2i < sms2m.length; m2i++) {
+        var mr2 = sms2m[m2i];
+        if (mr2[0] !== year || !monthSet[mr2[1]]) continue;
+        if (storeId !== -1 && mr2[2] !== storeId) continue;
+        if (brandId !== -1 && mr2[3] !== brandId) continue;
+        var c2m = mr2[4];
+        if (!catSkuMaps[c2m]) continue;
+
+        var id2m = mr2[5];
+        var ex2m = catSkuMaps[c2m][id2m];
+        if (!ex2m) {
+          var m2mObj = dataset.sku2List[id2m];
+          var b2mName = dataset.brandList[mr2[3]] ? dataset.brandList[mr2[3]].key : '';
+          ex2m = {
+            sku2Id: id2m,
+            sku2: m2mObj ? m2mObj.name : String(id2m),
+            brand: b2mName,
+            qtyPeriod: 0
+          };
+          catSkuMaps[c2m][id2m] = ex2m;
+        }
+        ex2m.qtyPeriod += mr2[6];
+      }
+    }
+
+    // Union stocked SKU 2s so live search can inspect slow/zero-sales stock items too
+    for (var ucIdx = 0; ucIdx < cfg.RUNRATE_CATEGORIES.length; ucIdx++) {
+      var uCat = cfg.RUNRATE_CATEGORIES[ucIdx];
+      var catStockMap = stockByCatSku2[uCat];
+      if (!catStockMap) continue;
+      var sIds = Object.keys(catStockMap);
+      for (var sk = 0; sk < sIds.length; sk++) {
+        var s2IdNum = Number(sIds[sk]);
+        if (!catSkuMaps[uCat][s2IdNum]) {
+          var s2Meta = dataset.sku2List[s2IdNum];
+          catSkuMaps[uCat][s2IdNum] = {
+            sku2Id: s2IdNum,
+            sku2: s2Meta ? s2Meta.name : String(s2IdNum),
+            brand: catStockMap[s2IdNum].brand,
+            qtyPeriod: 0
+          };
+        }
+      }
+    }
+
+    // 4. Previous 30 days daily sales sparklines per SKU 2 (respecting Brand & Store filters)
+    var lastSelMonth = selectedMonths[selectedMonths.length - 1];
+    var monthEndUtcMs = Date.UTC(year, lastSelMonth - 1, daysInMonthUTC(year, lastSelMonth));
+    var maxDatasetMs = monthEndUtcMs;
+    if (dataset.meta.dateRange && dataset.meta.dateRange.max) {
+      var mParts = dataset.meta.dateRange.max.split('-').map(Number);
+      if (mParts.length === 3) {
+        var maxDataUtc = Date.UTC(mParts[0], mParts[1] - 1, mParts[2]);
+        if (maxDataUtc < monthEndUtcMs) maxDatasetMs = maxDataUtc;
+      }
+    }
+    var sparkEndMs = maxDatasetMs;
+    var sparkStartMs = sparkEndMs - 29 * 86400000;
+    var sparkDayCount = 30;
+    var sparkDateEnd = new Date(sparkEndMs);
+    var sparkDateStart = new Date(sparkStartMs);
+    var sparklineWindowLabel =
+      cfg.formatShortDate(sparkDateStart.getUTCFullYear(), sparkDateStart.getUTCMonth() + 1, sparkDateStart.getUTCDate()) +
+      ' s/d ' +
+      cfg.formatShortDate(sparkDateEnd.getUTCFullYear(), sparkDateEnd.getUTCMonth() + 1, sparkDateEnd.getUTCDate());
+
+    var sparkByCatSku2 = {};
+    for (var sci = 0; sci < cfg.RUNRATE_CATEGORIES.length; sci++) {
+      sparkByCatSku2[cfg.RUNRATE_CATEGORIES[sci]] = Object.create(null);
+    }
+    var dSku2Arr = dataset.salesDailySku2 || [];
+    for (var dsi = 0; dsi < dSku2Arr.length; dsi++) {
+      var dsr = dSku2Arr[dsi];
+      if (storeId !== -1 && dsr[3] !== storeId) continue;
+      if (brandId !== -1 && dsr[4] !== brandId) continue;
+      var sCat = dsr[5];
+      if (!sparkByCatSku2[sCat]) continue;
+      var rowUtcMs = Date.UTC(dsr[0], dsr[1] - 1, dsr[2]);
+      if (rowUtcMs < sparkStartMs || rowUtcMs > sparkEndMs) continue;
+      var dayIdx = Math.round((rowUtcMs - sparkStartMs) / 86400000);
+      if (dayIdx < 0 || dayIdx >= sparkDayCount) continue;
+      var s2Key = dsr[6];
+      var arr = sparkByCatSku2[sCat][s2Key];
+      if (!arr) {
+        arr = new Array(sparkDayCount);
+        for (var zi = 0; zi < sparkDayCount; zi++) arr[zi] = 0;
+        sparkByCatSku2[sCat][s2Key] = arr;
+      }
+      arr[dayIdx] += dsr[7];
+    }
+
+    var emptySpark = new Array(sparkDayCount);
+    for (var ezi = 0; ezi < sparkDayCount; ezi++) emptySpark[ezi] = 0;
+
+    var runrateTables = {};
+    for (var cIdx = 0; cIdx < cfg.RUNRATE_CATEGORIES.length; cIdx++) {
+      var catKey = cfg.RUNRATE_CATEGORIES[cIdx];
+      var list = Object.values(catSkuMaps[catKey])
+        .sort(function (a, b) {
+          return b.qtyPeriod - a.qtyPeriod || (stockBySku2[b.sku2Id] || 0) - (stockBySku2[a.sku2Id] || 0) || a.sku2.localeCompare(b.sku2);
+        })
+        .map(function (item) {
+          var stock = stockBySku2[item.sku2Id] || 0;
+          var avgDaily = item.qtyPeriod / daysWindow;
+          var daysLeft = avgDaily > 0 ? stock / avgDaily : null;
+          var status = daysLeft == null ? 'none' : daysLeft < 7 ? 'danger' : daysLeft <= 14 ? 'warning' : 'ok';
+          var sparkArr = sparkByCatSku2[catKey][item.sku2Id] || emptySpark;
+          var sparkSum = 0;
+          for (var sp = 0; sp < sparkArr.length; sp++) sparkSum += sparkArr[sp];
+          return {
+            sku2: item.sku2,
+            brand: item.brand,
+            qtyPeriod: item.qtyPeriod,
+            stock: stock,
+            avgDaily: avgDaily,
+            daysLeft: daysLeft,
+            status: status,
+            spark30d: sparkArr,
+            spark30dTotal: sparkSum
+          };
+        });
+      runrateTables[catKey] = list;
+    }
+
+    return {
+      selectedMonths: selectedMonths,
+      totalStockValue: totalStockValue,
+      totalStockUnits: totalStockUnits,
+      totalUnpricedUnits: totalUnpricedUnits,
+      missingSku2Units: missingSku2Units,
+      distinctSku2Count: distinctSku2Count,
+      hasTargetForPeriod: periodFoundInTarget && targetTotal > 0,
+      targetTotal: targetTotal > 0 ? targetTotal : null,
+      targetCoveragePct: targetTotal > 0 ? (totalStockValue / targetTotal) * 100 : null,
+      treemapData: treemapData,
+      runrateWindowLabel: runrateLabel,
+      sparklineWindowLabel: sparklineWindowLabel,
+      runrateTables: runrateTables
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     Section 4: Frontliner (Salesman x Year x Month x SKU 2 Table)
+     Supports Global Store filter + Dynamic Brand list per Category 3 + Contribution %
+     ------------------------------------------------------------------------ */
+
+  var CAT3_TO_CODE = { DEVICE: 0, ACC: 1, VAS: 2, '#N/A': 3 };
+
+  function getSection4AvailableBrands(dataset, filters) {
+    var cfg = getConfig();
+    var year = Number(filters.year);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var monthSet = msel.set;
+    var storeId = getStoreIdByKey(dataset, filters.store || 'ALL');
+    var cat3Key = filters.cat3 ? cfg.normStr(filters.cat3) : 'ALL';
+    var targetCat3Code = cat3Key === 'ALL' ? -1 : (CAT3_TO_CODE[cat3Key] !== undefined ? CAT3_TO_CODE[cat3Key] : 3);
+
+    var brandIdsSeen = Object.create(null);
+    var cube = dataset.salesSalesmanSku2 || [];
+    for (var i = 0; i < cube.length; i++) {
+      var r = cube[i];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+      if (targetCat3Code !== -1 && r[5] !== targetCat3Code) continue;
+      if (r[4] !== -1) brandIdsSeen[r[4]] = true;
+    }
+
+    return Object.keys(brandIdsSeen)
+      .map(function (idStr) { return dataset.brandList[Number(idStr)]; })
+      .filter(Boolean)
+      .sort(function (a, b) { return a.key.localeCompare(b.key); });
+  }
+
+  function getSection4Data(dataset, filters) {
+    var cfg = getConfig();
+    var year = Number(filters.year);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var monthSet = msel.set;
+
+    var storeId = getStoreIdByKey(dataset, filters.store || 'ALL');
+    var brandId = getBrandIdByKey(dataset, filters.brand || 'ALL');
+    var cat3Key = filters.cat3 ? cfg.normStr(filters.cat3) : 'ALL';
+    var targetCat3Code = cat3Key === 'ALL' ? -1 : (CAT3_TO_CODE[cat3Key] !== undefined ? CAT3_TO_CODE[cat3Key] : 3);
+
+    var aggMap = Object.create(null);
+    var totalQty = 0;
+    var totalNet = 0;
+
+    var cube = dataset.salesSalesmanSku2 || [];
+    for (var i = 0; i < cube.length; i++) {
+      var r = cube[i];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+      if (brandId !== -1 && r[4] !== brandId) continue;
+      if (targetCat3Code !== -1 && r[5] !== targetCat3Code) continue;
+
+      var key = r[3] + '|' + r[0] + '|' + r[1] + '|' + r[6];
+      var slot = aggMap[key];
+      if (!slot) {
+        var smObj = dataset.salesmanList[r[3]];
+        var sku2Obj = r[6] !== -1 ? dataset.sku2List[r[6]] : null;
+        slot = {
+          salesman: smObj ? smObj.name : '(Tanpa Salesman)',
+          year: r[0],
+          month: r[1],
+          monthName: cfg.MONTH_NAMES_ID[r[1] - 1] || String(r[1]),
+          sku2: sku2Obj ? sku2Obj.name : '-',
+          qty: 0,
+          net: 0,
+          contributionPct: 0
+        };
+        aggMap[key] = slot;
+      }
+      slot.qty += r[7];
+      slot.net += r[8];
+      totalQty += r[7];
+      totalNet += r[8];
+    }
+
+    var rows = Object.values(aggMap);
+    for (var ri = 0; ri < rows.length; ri++) {
+      rows[ri].contributionPct = totalNet !== 0 ? (rows[ri].net / totalNet) * 100 : 0;
+    }
+
+    return {
+      selectedMonths: msel.list,
+      rows: rows,
+      totalRows: rows.length,
+      totalQty: totalQty,
+      totalNet: totalNet
+    };
+  }
+
+  function getSection4AchievementData(dataset, filters) {
+    var cfg = getConfig();
+    var year = Number(filters.year);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var monthSet = msel.set;
+    var storeId = getStoreIdByKey(dataset, filters.store || 'ALL');
+
+    var storeMonthTarget = Object.create(null);
+    var hasAnyTargetForPeriod = false;
+    for (var ti = 0; ti < dataset.targets.length; ti++) {
+      var tg = dataset.targets[ti];
+      if (tg.year === year && monthSet[tg.month]) {
+        var tmKey = tg.storeId + '|' + tg.month;
+        storeMonthTarget[tmKey] = (storeMonthTarget[tmKey] || 0) + tg.totalTarget;
+        if (tg.totalTarget > 0) hasAnyTargetForPeriod = true;
+      }
+    }
+
+    var storeMonthSalesmen = Object.create(null);
+    var pairMap = Object.create(null);
+    var excludedUnassignedCount = 0;
+    var excludedUnassignedNet = 0;
+
+    var cube = dataset.salesSalesmanSku2 || [];
+    for (var i = 0; i < cube.length; i++) {
+      var r = cube[i];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+
+      var smObj = dataset.salesmanList[r[3]];
+      // Exclude unassigned rows so they do not dilute real salesmen's divided store targets
+      if (!smObj || smObj.key === '(TANPA SALESMAN)') {
+        excludedUnassignedCount++;
+        excludedUnassignedNet += r[8];
+        continue;
+      }
+
+      var smMonthKey = r[2] + '|' + r[1];
+      if (!storeMonthSalesmen[smMonthKey]) storeMonthSalesmen[smMonthKey] = Object.create(null);
+      storeMonthSalesmen[smMonthKey][r[3]] = true;
+
+      var pKey = r[2] + '|' + r[3];
+      var slot = pairMap[pKey];
+      if (!slot) {
+        var stObj = dataset.storeList[r[2]];
+        slot = {
+          storeId: r[2],
+          storeName: stObj ? stObj.name : String(r[2]),
+          salesmanId: r[3],
+          salesman: smObj.name,
+          actual: 0,
+          activeMonths: Object.create(null)
+        };
+        pairMap[pKey] = slot;
+      }
+      slot.actual += r[8];
+      slot.activeMonths[r[1]] = true;
+    }
+
+    var greenCount = 0;
+    var yellowCount = 0;
+    var redCount = 0;
+    var noTargetCount = 0;
+    var totalActual = 0;
+    var totalTarget = 0;
+
+    var rows = Object.values(pairMap).map(function (entry) {
+      var activeMonthsList = Object.keys(entry.activeMonths);
+      var targetSum = 0;
+      var hasTarget = false;
+      for (var mi = 0; mi < activeMonthsList.length; mi++) {
+        var mo = activeMonthsList[mi];
+        var key = entry.storeId + '|' + mo;
+        var stTgt = storeMonthTarget[key] || 0;
+        var smCnt = storeMonthSalesmen[key] ? Object.keys(storeMonthSalesmen[key]).length : 0;
+        if (stTgt > 0 && smCnt > 0) {
+          targetSum += stTgt / smCnt;
+          hasTarget = true;
+        }
+      }
+      var target = hasTarget ? targetSum : null;
+      var achPct = (hasTarget && targetSum > 0) ? (entry.actual / targetSum) * 100 : null;
+      var tier = cfg.getAchievementTier(achPct);
+
+      totalActual += entry.actual;
+      if (target != null) totalTarget += target;
+      if (tier === 'green') greenCount++;
+      else if (tier === 'yellow') yellowCount++;
+      else if (tier === 'red') redCount++;
+      else noTargetCount++;
+
+      return {
+        rank: 0,
+        storeId: entry.storeId,
+        storeName: entry.storeName,
+        salesmanId: entry.salesmanId,
+        salesman: entry.salesman,
+        target: target,
+        actual: entry.actual,
+        achPct: achPct,
+        tier: tier
+      };
+    });
+
+    rows.sort(function (a, b) {
+      if (a.achPct == null && b.achPct == null) {
+        return b.actual - a.actual || a.salesman.localeCompare(b.salesman, 'id') || a.storeName.localeCompare(b.storeName, 'id');
+      }
+      if (a.achPct == null) return 1;
+      if (b.achPct == null) return -1;
+      if (b.achPct !== a.achPct) return b.achPct - a.achPct;
+      if (b.actual !== a.actual) return b.actual - a.actual;
+      var smCmp = a.salesman.localeCompare(b.salesman, 'id');
+      if (smCmp !== 0) return smCmp;
+      return a.storeName.localeCompare(b.storeName, 'id');
+    });
+
+    for (var ri = 0; ri < rows.length; ri++) {
+      rows[ri].rank = ri + 1;
+    }
+
+    return {
+      selectedMonths: msel.list,
+      hasAnyTargetForPeriod: hasAnyTargetForPeriod,
+      rows: rows,
+      summary: {
+        totalSalesmen: rows.length,
+        greenCount: greenCount,
+        yellowCount: yellowCount,
+        redCount: redCount,
+        noTargetCount: noTargetCount,
+        totalActual: totalActual,
+        totalTarget: totalTarget
+      },
+      excludedUnassignedCount: excludedUnassignedCount,
+      excludedUnassignedNet: excludedUnassignedNet
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     Section 5: Payment (Monthly Column Chart + Bank Treemap + Top 10 SKU 2 by Order Amount)
+     ------------------------------------------------------------------------ */
+
+  function getSection5AvailableBanks(dataset, jenisKey) {
+    if (!dataset.meta.hasPaymentSheet || !dataset.paymentAgg || !dataset.paymentAgg.length) {
+      return [];
+    }
+    var allBanks = (dataset.bankList || []).slice();
+    if (!jenisKey || jenisKey === 'ALL') {
+      return allBanks.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    }
+    var targetJenisId = getJenisIdByKey(dataset, jenisKey);
+    if (targetJenisId < 0) return [];
+    var seen = Object.create(null);
+    var pAgg = dataset.paymentAgg;
+    for (var i = 0; i < pAgg.length; i++) {
+      if (pAgg[i][3] === targetJenisId) {
+        seen[pAgg[i][4]] = true;
+      }
+    }
+    return Object.keys(seen)
+      .map(function (idStr) { return allBanks[Number(idStr)]; })
+      .filter(Boolean)
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+
+  function getSection5Data(dataset, filters) {
+    var cfg = getConfig();
+    if (!dataset.meta.hasPaymentSheet || !dataset.paymentAgg || !dataset.paymentAgg.length) {
+      return { hasPaymentSheet: false };
+    }
+
+    var fallbackYears = dataset.meta.paymentYears || dataset.meta.years || [];
+    var fallbackYear = fallbackYears.length ? fallbackYears[fallbackYears.length - 1] : 2026;
+    var year = Number(filters.year || fallbackYear);
+    var availMonths = (dataset.meta.paymentMonthsByYear && dataset.meta.paymentMonthsByYear[year]) ||
+      (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var selectedMonths = msel.list;
+    var monthSet = msel.set;
+
+    var storeId = getStoreIdByKey(dataset, filters.store || 'ALL');
+    var jenisId = getJenisIdByKey(dataset, filters.jenis || 'ALL');
+    var bankId = getBankIdByKey(dataset, filters.bank || 'ALL');
+
+    var monthTotals = Object.create(null);
+    var monthTxCounts = Object.create(null);
+    var bankTotals = Object.create(null);
+    var bankTxCounts = Object.create(null);
+
+    var totalAmount = 0;
+    var totalTx = 0;
+
+    var pAgg = dataset.paymentAgg;
+    for (var i = 0; i < pAgg.length; i++) {
+      var r = pAgg[i];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+      if (jenisId !== -1 && r[3] !== jenisId) continue;
+      if (bankId !== -1 && r[4] !== bankId) continue;
+
+      monthTotals[r[1]] = (monthTotals[r[1]] || 0) + r[5];
+      monthTxCounts[r[1]] = (monthTxCounts[r[1]] || 0) + r[6];
+
+      bankTotals[r[4]] = (bankTotals[r[4]] || 0) + r[5];
+      bankTxCounts[r[4]] = (bankTxCounts[r[4]] || 0) + r[6];
+
+      totalAmount += r[5];
+      totalTx += r[6];
+    }
+
+    var monthlyBars = selectedMonths.map(function (m) {
+      return {
+        month: m,
+        label: cfg.MONTH_NAMES_ID[m - 1] || String(m),
+        fullLabel: cfg.formatMonthYear(year, m),
+        amount: monthTotals[m] || 0,
+        txCount: monthTxCounts[m] || 0
+      };
+    });
+
+    var bankList = dataset.bankList || [];
+    var positiveSum = 0;
+    var negativeBankCount = 0;
+    var bankRaw = Object.keys(bankTotals).map(function (bIdStr) {
+      var bIdNum = Number(bIdStr);
+      var bMeta = bankList[bIdNum];
+      var amt = bankTotals[bIdStr];
+      if (amt > 0) positiveSum += amt;
+      else if (amt < 0) negativeBankCount++;
+      return {
+        bankId: bIdNum,
+        key: bMeta ? bMeta.key : String(bIdNum),
+        name: bMeta ? bMeta.name : String(bIdNum),
+        amount: amt,
+        txCount: bankTxCounts[bIdStr] || 0
+      };
+    });
+
+    var bankTreemap = bankRaw
+      .filter(function (b) { return b.amount > 0; })
+      .sort(function (a, b) { return b.amount - a.amount; })
+      .map(function (b) {
+        return {
+          name: b.name,
+          value: b.amount,
+          txCount: b.txCount,
+          sharePct: totalAmount > 0 ? (b.amount / totalAmount) * 100 : (positiveSum > 0 ? (b.amount / positiveSum) * 100 : 0)
+        };
+      });
+
+    var topBank = bankTreemap.length ? bankTreemap[0] : null;
+
+    // Top 10 SKU 2 by Order Payment Amount (DEVICE join via No Pesanan)
+    var sku2AmtMap = Object.create(null);
+    var totalAttributedAmount = 0;
+    var poCube = dataset.paymentOrderSku2 || [];
+    for (var pi = 0; pi < poCube.length; pi++) {
+      var pr = poCube[pi];
+      if (pr[0] !== year || !monthSet[pr[1]]) continue;
+      if (storeId !== -1 && pr[2] !== storeId) continue;
+      if (jenisId !== -1 && pr[3] !== jenisId) continue;
+      if (bankId !== -1 && pr[4] !== bankId) continue;
+      var s2Id = pr[5];
+      sku2AmtMap[s2Id] = (sku2AmtMap[s2Id] || 0) + pr[6];
+      totalAttributedAmount += pr[6];
+    }
+
+    var topSku2Orders = Object.keys(sku2AmtMap)
+      .map(function (idStr) {
+        var idNum = Number(idStr);
+        var meta = idNum !== -1 && dataset.sku2List[idNum] ? dataset.sku2List[idNum] : null;
+        var amt = sku2AmtMap[idStr];
+        return {
+          sku2Id: idNum,
+          name: meta ? meta.name : '(Tanpa SKU 2)',
+          amount: amt,
+          sharePct: totalAttributedAmount > 0 ? (amt / totalAttributedAmount) * 100 : 0
+        };
+      })
+      .filter(function (item) { return item.amount > 0; })
+      .sort(function (a, b) { return b.amount - a.amount; })
+      .slice(0, 10);
+
+    return {
+      hasPaymentSheet: true,
+      selectedMonths: selectedMonths,
+      totalAmount: totalAmount,
+      totalTx: totalTx,
+      topBank: topBank,
+      monthlyBars: monthlyBars,
+      bankTreemap: bankTreemap,
+      negativeBankCount: negativeBankCount,
+      totalAttributedAmount: totalAttributedAmount,
+      topSku2Orders: topSku2Orders,
+      joinStats: dataset.meta.paymentOrderJoinStats || null
+    };
+  }
+
+  SPVDash.DataEngine = {
+    parseWorkbookFile: parseWorkbookFile,
+    getSection1Data: getSection1Data,
+    getSection2Data: getSection2Data,
+    getSection3Data: getSection3Data,
+    getSection4Data: getSection4Data,
+    getSection4AvailableBrands: getSection4AvailableBrands,
+    getSection4AchievementData: getSection4AchievementData,
+    getSection5Data: getSection5Data,
+    getSection5AvailableBanks: getSection5AvailableBanks
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

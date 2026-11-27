@@ -1,0 +1,4774 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200..800&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SPV Sales &amp; Stock Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='18' fill='%233B82F6'/%3E%3Cpath d='M18 44V30M28 44V20M38 44V32M48 44V16' stroke='%23F1F6FF' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('spv_dash_theme_v2');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+/* ==========================================================================
+   SPV Sales & Stock Dashboard v2 - Frosted Glass Dark & Light Design System
+   Local vendored Plus Jakarta Sans + zero CDN runtime dependencies
+   ========================================================================== */
+
+/* Font Plus Jakarta Sans dimuat via Google Fonts (link di head) untuk versi hosted. */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Deep Navy-Blue Gradient + Vivid Ambient Orbs + Real Frosted Glass (Rev 5) */
+  --bg-canvas: #040B18;
+  --bg-grad-start: #08152C;
+  --bg-grad-mid: #050E20;
+  --bg-grad-end: #030914;
+  --bg-vignette: radial-gradient(ellipse 88% 84% at 50% 45%, transparent 46%, rgba(1, 5, 14, 0.58) 100%);
+  --noise-opacity: 0.042;
+
+  --orb-blue: radial-gradient(circle, rgba(37, 99, 235, 0.72) 0%, rgba(56, 189, 248, 0.34) 30%, rgba(37, 99, 235, 0.12) 56%, transparent 76%);
+  --orb-cyan: radial-gradient(circle, rgba(6, 182, 212, 0.62) 0%, rgba(56, 189, 248, 0.28) 30%, rgba(14, 165, 233, 0.10) 56%, transparent 76%);
+  --orb-warm: radial-gradient(circle, rgba(245, 130, 32, 0.42) 0%, rgba(251, 146, 60, 0.18) 28%, rgba(245, 130, 32, 0.05) 54%, transparent 74%);
+  --orb-indigo: radial-gradient(circle, rgba(99, 102, 241, 0.56) 0%, rgba(59, 130, 246, 0.26) 32%, rgba(79, 70, 229, 0.08) 58%, transparent 76%);
+
+  --glass-section: rgba(9, 22, 46, 0.24);
+  --glass-section-bg: linear-gradient(155deg, rgba(22, 48, 92, 0.28) 0%, rgba(7, 17, 36, 0.34) 100%);
+  --glass-card: rgba(255, 255, 255, 0.045);
+  --glass-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.095) 0%, rgba(168, 214, 255, 0.032) 60%, rgba(120, 175, 255, 0.015) 100%);
+  --glass-card-hover: rgba(48, 86, 145, 0.36);
+  --glass-sidebar: rgba(7, 17, 36, 0.34);
+  --glass-topbar: rgba(7, 17, 36, 0.32);
+  --glass-popover: rgba(11, 24, 48, 0.94);
+  --glass-input: rgba(38, 68, 114, 0.30);
+  --glass-input-hover: rgba(54, 92, 148, 0.44);
+
+  --solid-surface: #12233F;
+  --solid-section: #0C1A32;
+  --solid-card: #152847;
+  --table-head-bg: #172B4B;
+
+  /* Luminous Sky-Blue Primary Accent */
+  --primary: #5BA8FF;
+  --primary-hover: #7CC0FF;
+  --primary-solid: #3B82F6;
+  --primary-solid-hover: #2563EB;
+  --primary-container: rgba(59, 130, 246, 0.22);
+  --primary-border: rgba(124, 192, 255, 0.42);
+  --on-primary-container: #DCEEFF;
+  --text-on-primary: #F8FBFF;
+
+  /* Text Hierarchy (WCAG AA >= 4.5:1) */
+  --text-primary: #F2F7FF;
+  --text-secondary: #C4D6F0;
+  --text-muted: #90ABD0;
+
+  /* Card Accents & Status */
+  --accent-cyan: #38BDF8;
+  --accent-emerald: #34D399;
+  --accent-rose: #FB7185;
+  --accent-violet: #A78BFA;
+
+  --success: #34D399;
+  --success-bg: rgba(52, 211, 153, 0.16);
+  --warning: #FBBF24;
+  --warning-bg: rgba(251, 191, 36, 0.16);
+  --danger: #FB7185;
+  --danger-bg: rgba(251, 113, 133, 0.18);
+  --info: #38BDF8;
+  --info-bg: rgba(56, 189, 248, 0.16);
+
+  /* Crisp Top-Edge Catchlight, Thin Glass Borders & Depth Shadows */
+  --border-subtle: rgba(186, 222, 255, 0.15);
+  --border-top-highlight: rgba(226, 242, 255, 0.34);
+  --border-strong: rgba(200, 230, 255, 0.30);
+  --inner-specular: inset 0 1px 0 rgba(235, 246, 255, 0.24), inset 0 -1px 0 rgba(4, 12, 28, 0.34), inset 0 14px 26px rgba(140, 200, 255, 0.045);
+  --glass-blur: blur(26px) saturate(180%);
+  --focus-ring: rgba(91, 168, 255, 0.38);
+  --backdrop-scrim: rgba(4, 10, 22, 0.72);
+  --select-arrow-color: "%23C4D6F0";
+
+  /* Elevation & Depth Layers */
+  --shadow-sm: 0 4px 14px rgba(2, 8, 22, 0.32);
+  --shadow-md: 0 12px 34px rgba(2, 8, 22, 0.44), 0 0 28px rgba(56, 160, 255, 0.06);
+  --shadow-lg: 0 24px 60px rgba(2, 8, 22, 0.62), 0 0 36px rgba(56, 160, 255, 0.10);
+  --card-drop-shadow: 0 12px 28px rgba(2, 8, 22, 0.38), 0 2px 8px rgba(2, 8, 22, 0.24);
+  --section-drop-shadow: 0 18px 44px rgba(2, 8, 22, 0.50), 0 0 32px rgba(56, 160, 255, 0.08);
+  --sidebar-shadow: 8px 0 32px rgba(2, 8, 22, 0.28), inset -1px 0 0 rgba(214, 236, 255, 0.12);
+  --topbar-shadow: 0 8px 28px rgba(2, 8, 22, 0.26), inset 0 -1px 0 rgba(214, 236, 255, 0.10);
+
+  /* Large Rounded Corners */
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --sidebar-w: 236px;
+  --sidebar-collapsed-w: 74px;
+  --topbar-h: 64px;
+  --container-max: 1480px;
+
+  --z-topbar: 40;
+  --z-sidebar: 60;
+  --z-popover: 80;
+  --z-modal: 110;
+  --z-toast: 200;
+
+  --dur-fast: 180ms;
+  --dur-med: 240ms;
+  --dur-slow: 280ms;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #DCE8F8;
+  --bg-grad-start: #EAF2FC;
+  --bg-grad-mid: #DDE9F8;
+  --bg-grad-end: #CFE0F5;
+  --bg-vignette: radial-gradient(ellipse 88% 84% at 50% 45%, transparent 50%, rgba(120, 160, 215, 0.24) 100%);
+  --noise-opacity: 0.024;
+
+  --orb-blue: radial-gradient(circle, rgba(59, 130, 246, 0.42) 0%, rgba(96, 165, 250, 0.20) 32%, rgba(59, 130, 246, 0.06) 58%, transparent 76%);
+  --orb-cyan: radial-gradient(circle, rgba(14, 165, 233, 0.38) 0%, rgba(56, 189, 248, 0.17) 32%, rgba(14, 165, 233, 0.05) 58%, transparent 76%);
+  --orb-warm: radial-gradient(circle, rgba(251, 146, 60, 0.30) 0%, rgba(253, 186, 116, 0.13) 30%, rgba(251, 146, 60, 0.04) 56%, transparent 74%);
+  --orb-indigo: radial-gradient(circle, rgba(129, 140, 248, 0.34) 0%, rgba(99, 102, 241, 0.15) 34%, rgba(129, 140, 248, 0.05) 58%, transparent 76%);
+
+  --glass-section: rgba(255, 255, 255, 0.38);
+  --glass-section-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.48) 0%, rgba(240, 247, 255, 0.32) 100%);
+  --glass-card: rgba(255, 255, 255, 0.46);
+  --glass-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.66) 0%, rgba(242, 248, 255, 0.38) 100%);
+  --glass-card-hover: rgba(255, 255, 255, 0.78);
+  --glass-sidebar: rgba(244, 249, 255, 0.44);
+  --glass-topbar: rgba(244, 249, 255, 0.42);
+  --glass-popover: rgba(250, 253, 255, 0.96);
+  --glass-input: rgba(255, 255, 255, 0.70);
+  --glass-input-hover: rgba(255, 255, 255, 0.92);
+
+  --solid-surface: #FFFFFF;
+  --solid-section: #EEF4FC;
+  --solid-card: #FFFFFF;
+  --table-head-bg: #E8F0FA;
+
+  --primary: #1D4ED8;
+  --primary-hover: #1E40AF;
+  --primary-solid: #2563EB;
+  --primary-solid-hover: #1D4ED8;
+  --primary-container: rgba(37, 99, 235, 0.14);
+  --primary-border: rgba(37, 99, 235, 0.30);
+  --on-primary-container: #1E3A8A;
+  --text-on-primary: #F8FBFF;
+
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #516684;
+
+  --accent-cyan: #0284C7;
+  --accent-emerald: #0D9488;
+  --accent-rose: #E11D48;
+  --accent-violet: #7C3AED;
+
+  --success: #0D9488;
+  --success-bg: rgba(13, 148, 136, 0.13);
+  --warning: #B45309;
+  --warning-bg: rgba(217, 119, 6, 0.14);
+  --danger: #BE123C;
+  --danger-bg: rgba(225, 29, 72, 0.12);
+  --info: #0284C7;
+  --info-bg: rgba(2, 132, 199, 0.12);
+
+  --border-subtle: rgba(30, 64, 175, 0.13);
+  --border-top-highlight: rgba(255, 255, 255, 0.96);
+  --border-strong: rgba(30, 64, 175, 0.24);
+  --inner-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(30, 64, 175, 0.06), inset 0 12px 22px rgba(255, 255, 255, 0.28);
+  --glass-blur: blur(22px) saturate(165%);
+  --focus-ring: rgba(37, 99, 235, 0.28);
+  --backdrop-scrim: rgba(15, 23, 42, 0.38);
+  --select-arrow-color: "%23334155";
+
+  --shadow-sm: 0 3px 10px rgba(15, 35, 78, 0.06);
+  --shadow-md: 0 12px 30px rgba(15, 35, 78, 0.09);
+  --shadow-lg: 0 22px 48px rgba(15, 35, 78, 0.15);
+  --card-drop-shadow: 0 10px 26px rgba(15, 38, 86, 0.09), 0 2px 8px rgba(15, 38, 86, 0.05);
+  --section-drop-shadow: 0 16px 38px rgba(15, 38, 86, 0.11);
+  --sidebar-shadow: 8px 0 28px rgba(15, 38, 86, 0.06), inset -1px 0 0 rgba(255, 255, 255, 0.72);
+  --topbar-shadow: 0 6px 24px rgba(15, 38, 86, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.72);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  position: relative;
+}
+
+/* Layered deep base gradient + vignette + fixed ambient glow orbs */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    var(--bg-vignette),
+    linear-gradient(155deg, var(--bg-grad-start) 0%, var(--bg-grad-mid) 48%, var(--bg-grad-end) 100%);
+}
+
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.ambient-orb--blue {
+  top: -12%;
+  left: 8%;
+  width: 66vw;
+  height: 66vw;
+  max-width: 960px;
+  max-height: 960px;
+  background: var(--orb-blue);
+}
+
+.ambient-orb--cyan {
+  top: 12%;
+  right: -6%;
+  width: 58vw;
+  height: 58vw;
+  max-width: 840px;
+  max-height: 840px;
+  background: var(--orb-cyan);
+}
+
+.ambient-orb--indigo {
+  top: 38%;
+  left: 28%;
+  width: 56vw;
+  height: 56vw;
+  max-width: 820px;
+  max-height: 820px;
+  background: var(--orb-indigo);
+}
+
+.ambient-orb--warm {
+  bottom: -14%;
+  left: 16%;
+  width: 52vw;
+  height: 52vw;
+  max-width: 740px;
+  max-height: 740px;
+  background: var(--orb-warm);
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--noise-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a[href],
+select,
+input[type="file"],
+label[for] {
+  cursor: pointer;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-pill);
+}
+
+/* --------------------------------------------------------------------------
+   1. Buttons, Inputs & Pill Controls
+   -------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              transform var(--dur-fast) var(--ease-smooth),
+              box-shadow var(--dur-fast) var(--ease-smooth);
+}
+
+.btn--primary {
+  background-color: var(--primary-solid);
+  color: var(--text-on-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background-color: var(--primary-solid-hover);
+}
+
+.btn--secondary {
+  background-color: var(--glass-input);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  box-shadow: var(--inner-specular);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background-color: var(--glass-input-hover);
+  border-color: var(--primary-border);
+}
+
+.btn--ghost {
+  background-color: transparent;
+  color: var(--text-secondary);
+  border-color: transparent;
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background-color: var(--glass-card-hover);
+  color: var(--text-primary);
+}
+
+.btn--export {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: var(--primary-border);
+}
+
+.btn--export:hover:not(:disabled) {
+  background-color: var(--primary-solid);
+  color: var(--text-on-primary);
+}
+
+.btn--sm {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+}
+
+.input,
+.select {
+  height: 38px;
+  padding: 0 13px;
+  background-color: var(--glass-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  box-shadow: var(--inner-specular);
+  transition: border-color var(--dur-fast) var(--ease-smooth),
+              box-shadow var(--dur-fast) var(--ease-smooth),
+              background-color var(--dur-fast) var(--ease-smooth);
+}
+
+.input:hover:not(:disabled),
+.select:hover:not(:disabled) {
+  background-color: var(--glass-input-hover);
+  border-color: var(--primary-border);
+}
+
+.select {
+  padding-right: 32px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239A968E' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 15px 15px;
+}
+
+.select option {
+  background-color: var(--solid-surface);
+  color: var(--text-primary);
+}
+
+.seg-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.seg-btn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth);
+}
+
+.seg-btn:hover:not(.is-active):not(:disabled) {
+  color: var(--text-primary);
+}
+
+.seg-btn.is-active {
+  background-color: var(--primary-solid);
+  color: var(--text-on-primary);
+}
+
+.pill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.pill-chip--positive {
+  background-color: var(--success-bg);
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.pill-chip--negative {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border-color: rgba(251, 113, 133, 0.3);
+}
+
+.pill-chip--amber {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: var(--primary-border);
+}
+
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+  font-weight: 700;
+  background-color: var(--glass-input);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth);
+}
+
+.pill-btn:hover:not(.is-active) {
+  color: var(--text-primary);
+  background-color: var(--glass-card-hover);
+}
+
+.pill-btn.is-active {
+  background-color: var(--primary-solid);
+  color: var(--text-on-primary);
+  border-color: transparent;
+}
+
+/* --------------------------------------------------------------------------
+   2. Calendar Multi-Select Month Picker
+   -------------------------------------------------------------------------- */
+
+.mp-wrap {
+  position: relative;
+}
+
+.mp-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 38px;
+  min-width: 168px;
+  max-width: 240px;
+  padding: 0 12px;
+  background-color: var(--glass-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: var(--inner-specular);
+  transition: border-color var(--dur-fast) var(--ease-smooth),
+              background-color var(--dur-fast) var(--ease-smooth);
+}
+
+.mp-trigger:hover:not(:disabled),
+.mp-trigger.is-open {
+  background-color: var(--glass-input-hover);
+  border-color: var(--primary-border);
+}
+
+.mp-cal-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mp-trigger-text {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-caret-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease-smooth);
+}
+
+.mp-trigger.is-open .mp-caret-icon {
+  transform: rotate(180deg);
+}
+
+.mp-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--z-popover);
+  width: 292px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--glass-popover);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg), var(--inner-specular);
+}
+
+.mp-popover.is-align-left {
+  right: auto;
+  left: 0;
+}
+
+.mp-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.mp-pop-year {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mp-pop-count {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary);
+  background-color: var(--primary-container);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.mp-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.mp-quick-btn {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background-color: var(--glass-input);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.mp-quick-btn:hover:not(:disabled) {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: var(--primary-border);
+}
+
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mp-cell {
+  min-height: 36px;
+  border-radius: var(--radius-xs);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth);
+}
+
+.mp-cell:hover:not(:disabled):not(.is-selected) {
+  background-color: var(--glass-card-hover);
+  border-color: var(--border-strong);
+}
+
+.mp-cell.is-selected {
+  background-color: var(--primary-solid);
+  color: var(--text-on-primary);
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.mp-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mp-hint {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.mp-done-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary);
+  background-color: var(--primary-container);
+}
+
+/* --------------------------------------------------------------------------
+   3. Password Gate Screen
+   -------------------------------------------------------------------------- */
+
+.auth-screen {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: var(--glass-section-bg);
+  background-color: var(--glass-section);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-strong);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--section-drop-shadow), var(--inner-specular);
+  border-radius: var(--radius-xl);
+  padding: 32px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--space-5);
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, var(--primary-hover), var(--primary-solid));
+  color: var(--text-on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.34);
+}
+
+.auth-title {
+  margin: 0;
+  font-size: 1.24rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.auth-sub {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.auth-desc {
+  margin: 0 0 var(--space-5);
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--space-4);
+}
+
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-input-wrap .input {
+  width: 100%;
+  height: 44px;
+  padding-right: 46px;
+  font-size: 0.94rem;
+}
+
+.toggle-pass-btn {
+  position: absolute;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.toggle-pass-btn:hover {
+  background-color: var(--glass-card-hover);
+  color: var(--text-primary);
+}
+
+.auth-error {
+  min-height: 20px;
+  margin: 0 0 var(--space-3);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.auth-submit {
+  width: 100%;
+  min-height: 44px;
+  font-size: 0.94rem;
+}
+
+.auth-note {
+  margin: var(--space-4) 0 0;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   4. App Shell: Frosted Sidebar + Sticky Top Bar
+   -------------------------------------------------------------------------- */
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+}
+
+.app-sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  z-index: var(--z-sidebar);
+  background: var(--glass-sidebar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-right: 1px solid var(--border-subtle);
+  box-shadow: var(--sidebar-shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 14px;
+  gap: 16px;
+  transition: width var(--dur-med) var(--ease-smooth), padding var(--dur-med) var(--ease-smooth);
+}
+
+.app-sidebar.is-collapsed {
+  width: var(--sidebar-collapsed-w);
+  padding: 16px 10px;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.app-sidebar.is-collapsed .sidebar-head {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 12px;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sidebar-brand .brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.sidebar-brand-text {
+  min-width: 0;
+}
+
+.sidebar-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.sidebar-sub {
+  margin: 1px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth),
+              transform var(--dur-med) var(--ease-smooth);
+}
+
+.sidebar-collapse-btn:hover {
+  background-color: var(--glass-card-hover);
+  color: var(--text-primary);
+  border-color: var(--primary-border);
+}
+
+.sidebar-collapse-btn svg {
+  transition: transform var(--dur-med) var(--ease-smooth);
+}
+
+.app-sidebar.is-collapsed .sidebar-collapse-btn svg {
+  transform: rotate(180deg);
+}
+
+.sidebar-close-btn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth),
+              padding var(--dur-med) var(--ease-smooth);
+}
+
+.app-sidebar.is-collapsed .sidebar-brand-text,
+.app-sidebar.is-collapsed .sidebar-link-text,
+.app-sidebar.is-collapsed .sidebar-btn-text {
+  display: none;
+}
+
+.app-sidebar.is-collapsed .sidebar-link {
+  justify-content: center;
+  padding: 0;
+  min-height: 44px;
+}
+
+.sidebar-link:hover {
+  background-color: var(--glass-card);
+  color: var(--text-primary);
+}
+
+.sidebar-link.is-active {
+  background-color: var(--glass-card-hover);
+  color: var(--text-primary);
+  border-color: var(--primary-border);
+  box-shadow: var(--inner-specular);
+}
+
+.sidebar-link.is-active .sidebar-link-icon {
+  color: var(--primary);
+}
+
+.sidebar-link-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.app-sidebar.is-collapsed .sidebar-foot .btn {
+  width: 100%;
+  padding: 0;
+  min-height: 40px;
+  justify-content: center;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background-color: var(--backdrop-scrim);
+}
+
+.app-workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  min-height: var(--topbar-h);
+  background: var(--glass-topbar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: var(--topbar-shadow);
+}
+
+.top-bar-inner {
+  max-width: var(--container-max);
+  min-height: var(--topbar-h);
+  margin: 0 auto;
+  padding: 8px var(--space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.top-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hamburger-btn {
+  display: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  align-items: center;
+  justify-content: center;
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.top-bar-mobile-title {
+  display: none;
+}
+
+.app-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.global-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.global-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.global-filter-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.global-select-year {
+  height: 36px;
+  min-width: 78px;
+}
+
+.global-mp-wrap .mp-trigger {
+  height: 36px;
+  min-width: 150px;
+  max-width: 210px;
+}
+
+.global-select-store {
+  height: 36px;
+  min-width: 190px;
+  max-width: 260px;
+}
+
+.global-filter-toggle-btn {
+  display: none;
+}
+
+.top-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.updated-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.updated-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--accent-emerald);
+  flex-shrink: 0;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-strong);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  box-shadow: var(--inner-specular);
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth);
+}
+
+.theme-toggle-btn:hover {
+  background-color: var(--glass-input-hover);
+  border-color: var(--primary-border);
+}
+
+/* --------------------------------------------------------------------------
+   5. Main Container, Dropzone & Loading State
+   -------------------------------------------------------------------------- */
+
+.main-container {
+  flex: 1;
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-6);
+}
+
+.upload-stage {
+  max-width: 760px;
+  margin: 40px auto;
+}
+
+.dropzone-card {
+  background: var(--glass-section-bg);
+  background-color: var(--glass-section);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 2px dashed var(--primary-border);
+  border-radius: var(--radius-xl);
+  padding: 46px 32px;
+  text-align: center;
+  box-shadow: var(--section-drop-shadow), var(--inner-specular);
+  transition: border-color var(--dur-fast) var(--ease-smooth),
+              background-color var(--dur-fast) var(--ease-smooth),
+              transform var(--dur-fast) var(--ease-smooth);
+}
+
+.dropzone-card.is-dragover {
+  border-color: var(--primary);
+  background-color: var(--primary-container);
+  transform: scale(1.008);
+}
+
+.dropzone-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto var(--space-4);
+  border-radius: 16px;
+  background-color: var(--primary-container);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dropzone-title {
+  margin: 0 0 8px;
+  font-size: 1.24rem;
+  font-weight: 700;
+}
+
+.dropzone-desc {
+  margin: 0 auto var(--space-5);
+  max-width: 540px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.dropzone-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: var(--space-4);
+}
+
+.dropzone-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.parse-error-box {
+  margin-top: var(--space-4);
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid rgba(251, 113, 133, 0.34);
+  text-align: left;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.loading-panel {
+  background-color: var(--glass-section);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-sm), var(--inner-specular);
+  margin-bottom: var(--space-5);
+}
+
+.loading-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.loading-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.loading-pct {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.progress-track {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  overflow: hidden;
+  margin-bottom: var(--space-2);
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--primary-solid), var(--primary-hover));
+  border-radius: var(--radius-pill);
+  transition: width 180ms var(--ease-smooth);
+}
+
+.loading-status {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.skeleton-block {
+  height: 108px;
+  border-radius: var(--radius-md);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.skeleton-chart-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.skeleton-chart {
+  height: 300px;
+}
+
+/* --------------------------------------------------------------------------
+   6. Summary Strip & Glass Dashboard Sections
+   -------------------------------------------------------------------------- */
+
+.summary-strip {
+  background: var(--glass-section-bg);
+  background-color: var(--glass-section);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--section-drop-shadow), var(--inner-specular);
+  border-radius: var(--radius-lg);
+  padding: 13px 18px;
+  margin-bottom: var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.summary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.summary-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.summary-stat-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.summary-stat-val {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.summary-warnings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  background-color: var(--warning-bg);
+  color: var(--warning);
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+}
+
+.summary-warnings-btn:hover {
+  filter: brightness(1.08);
+}
+
+.dash-section {
+  background: var(--glass-section-bg);
+  background-color: var(--glass-section);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--section-drop-shadow), var(--inner-specular);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  margin-bottom: var(--space-6);
+  scroll-margin-top: calc(var(--topbar-h) + 14px);
+}
+
+.section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section-heading-group {
+  min-width: 240px;
+  flex: 1;
+}
+
+.section-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 3px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 800;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+}
+
+.section-desc {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.section-controls-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.section-mobile-bar {
+  display: none;
+  gap: 8px;
+}
+
+.section-filter-toggle {
+  min-height: 44px;
+}
+
+.section-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filter-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.filter-select-store {
+  min-width: 220px;
+  max-width: 270px;
+}
+
+.filter-select-brand {
+  min-width: 132px;
+}
+
+/* Export Banner & Footer (hidden in live DOM, revealed in html2canvas clone) */
+.export-banner,
+.export-footer {
+  display: none;
+}
+
+.is-exporting {
+  background: var(--solid-section) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: var(--border-strong) !important;
+  box-shadow: none !important;
+}
+
+.is-exporting .chart-card,
+.is-exporting .kpi-card,
+.is-exporting .spotlight-card,
+.is-exporting .dow-summary-card,
+.is-exporting .brand-legend-table-wrap {
+  background: var(--solid-card) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+.is-exporting .dow-summary-label {
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+.is-exporting .kpi-card--featured,
+.is-exporting .dow-summary-card--overall {
+  background: var(--solid-card) !important;
+  border-color: var(--primary-border) !important;
+}
+
+.is-exporting .export-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-md);
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  border: 1px solid var(--primary-border);
+}
+
+.export-banner-title {
+  margin: 0;
+  font-size: 1.14rem;
+  font-weight: 800;
+}
+
+.export-banner-filters {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.is-exporting .export-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.is-exporting .no-export {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. KPI Hero Cards & Chart Cards
+   -------------------------------------------------------------------------- */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.kpi-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpi-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpi-grid--s1-hero {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.kpi-grid--s1-secondary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.kpi-card {
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.kpi-card--hero {
+  padding: 18px 22px;
+  min-height: 146px;
+}
+
+.kpi-card--compact {
+  padding: 14px 18px;
+  min-height: 92px;
+}
+
+.kpi-card--featured {
+  background: linear-gradient(145deg, var(--primary-container), rgba(59, 130, 246, 0.07));
+  border-color: var(--primary-border);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular), 0 0 24px rgba(59, 130, 246, 0.16);
+}
+
+.kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.kpi-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.kpi-dot--amber { background-color: var(--primary); }
+.kpi-dot--cyan { background-color: var(--accent-cyan); }
+.kpi-dot--emerald { background-color: var(--accent-emerald); }
+.kpi-dot--violet { background-color: var(--accent-violet); }
+
+.kpi-value {
+  margin: 8px 0 4px;
+  font-size: clamp(0.98rem, 1.12vw, 1.22rem);
+  font-weight: 800;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.kpi-value--hero {
+  margin: 10px 0 6px;
+  font-size: clamp(1.36rem, 1.72vw, 1.88rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+  white-space: nowrap;
+}
+
+.kpi-value--ach {
+  margin: 8px 0 4px;
+  font-size: clamp(1.88rem, 2.45vw, 2.52rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  display: inline-flex;
+  align-items: baseline;
+  padding: 3px 12px 4px;
+  border-radius: var(--radius-sm);
+  width: fit-content;
+  border: 1px solid transparent;
+}
+
+.kpi-value--ach[data-ach-tier="red"] {
+  color: #FF6B81;
+  background: rgba(251, 113, 133, 0.16);
+  border-color: rgba(251, 113, 133, 0.40);
+  text-shadow: 0 0 18px rgba(251, 113, 133, 0.28);
+}
+
+.kpi-value--ach[data-ach-tier="yellow"] {
+  color: #FCD34D;
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.40);
+  text-shadow: 0 0 18px rgba(251, 191, 36, 0.24);
+}
+
+.kpi-value--ach[data-ach-tier="green"] {
+  color: #34D399;
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.40);
+  text-shadow: 0 0 18px rgba(52, 211, 153, 0.26);
+}
+
+.kpi-value--ach[data-ach-tier="none"] {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: transparent;
+  padding-left: 0;
+  text-shadow: none;
+}
+
+[data-theme="light"] .kpi-value--ach[data-ach-tier="red"] {
+  color: #B91C1C;
+  background: rgba(220, 38, 38, 0.11);
+  border-color: rgba(220, 38, 38, 0.34);
+  text-shadow: none;
+}
+
+[data-theme="light"] .kpi-value--ach[data-ach-tier="yellow"] {
+  color: #92400E;
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.36);
+  text-shadow: none;
+}
+
+[data-theme="light"] .kpi-value--ach[data-ach-tier="green"] {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.34);
+  text-shadow: none;
+}
+
+.kpi-card--ach[data-ach-tier="red"] {
+  border-color: rgba(251, 113, 133, 0.36);
+}
+
+.kpi-card--ach[data-ach-tier="yellow"] {
+  border-color: rgba(251, 191, 36, 0.36);
+}
+
+.kpi-card--ach[data-ach-tier="green"] {
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+#kpi-ach-dot[data-ach-tier="red"] { background-color: #FB7185; }
+#kpi-ach-dot[data-ach-tier="yellow"] { background-color: #FBBF24; }
+#kpi-ach-dot[data-ach-tier="green"] { background-color: #34D399; }
+
+.kpi-seg-wrap {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kpi-seg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.kpi-seg-pct {
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.kpi-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+  height: 8px;
+}
+
+.kpi-seg-cell {
+  position: relative;
+  height: 100%;
+  border-radius: 3px;
+  background: rgba(148, 184, 232, 0.16);
+  border: 1px solid rgba(186, 222, 255, 0.12);
+  overflow: hidden;
+}
+
+[data-theme="light"] .kpi-seg-cell {
+  background: rgba(30, 64, 175, 0.10);
+  border-color: rgba(30, 64, 175, 0.12);
+}
+
+.kpi-seg-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 2px;
+  background: var(--primary);
+  transition: width 260ms var(--ease-smooth);
+}
+
+.kpi-seg-bar[data-ach-tier="red"] .kpi-seg-fill { background: #FB7185; }
+.kpi-seg-bar[data-ach-tier="yellow"] .kpi-seg-fill { background: #FBBF24; }
+.kpi-seg-bar[data-ach-tier="green"] .kpi-seg-fill { background: #34D399; }
+
+[data-theme="light"] .kpi-seg-bar[data-ach-tier="red"] .kpi-seg-fill { background: #DC2626; }
+[data-theme="light"] .kpi-seg-bar[data-ach-tier="yellow"] .kpi-seg-fill { background: #D97706; }
+[data-theme="light"] .kpi-seg-bar[data-ach-tier="green"] .kpi-seg-fill { background: #059669; }
+
+.kpi-est-row {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.kpi-est-label {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.kpi-est-val {
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+}
+
+.kpi-est-val[data-ach-tier="red"] {
+  color: #FF8FA3;
+  background: rgba(251, 113, 133, 0.14);
+  border-color: rgba(251, 113, 133, 0.30);
+}
+
+.kpi-est-val[data-ach-tier="yellow"] {
+  color: #FCD34D;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.30);
+}
+
+.kpi-est-val[data-ach-tier="green"] {
+  color: #34D399;
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.30);
+}
+
+[data-theme="light"] .kpi-est-val[data-ach-tier="red"] {
+  color: #B91C1C;
+  background: rgba(220, 38, 38, 0.10);
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+[data-theme="light"] .kpi-est-val[data-ach-tier="yellow"] {
+  color: #92400E;
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.30);
+}
+
+[data-theme="light"] .kpi-est-val[data-ach-tier="green"] {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.10);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+.brand-sales-layout {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.brand-sales-chart {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 310px;
+}
+
+.brand-legend-table-wrap {
+  flex: 0 0 162px;
+  align-self: center;
+  background: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+}
+
+.brand-legend-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.brand-legend-table th {
+  text-align: left;
+  padding: 3px 2px 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.brand-legend-table td {
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(186, 222, 255, 0.08);
+  vertical-align: middle;
+}
+
+.brand-legend-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.brand-legend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.brand-legend-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.brand-legend-table th.num,
+.brand-legend-table td.num {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hm-legend-bar {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.hm-scale-group,
+.hm-status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hm-neon-gradient {
+  width: 168px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #FF2A6D 0%, #FF7B00 25%, #FFE600 50%, #39FF14 75%, #00F5C4 100%);
+  box-shadow: 0 0 10px rgba(0, 245, 196, 0.25);
+}
+
+[data-theme="light"] .hm-neon-gradient {
+  background: linear-gradient(90deg, #F43F5E 0%, #F97316 25%, #EAB308 50%, #22C55E 75%, #06B6D4 100%);
+  box-shadow: none;
+}
+
+.hm-lamp-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.hm-lamp-dot--on {
+  background: #00F5C4;
+  box-shadow: 0 0 8px rgba(0, 245, 196, 0.85);
+}
+
+[data-theme="light"] .hm-lamp-dot--on {
+  background: #06B6D4;
+  box-shadow: 0 0 6px rgba(6, 182, 212, 0.55);
+}
+
+.hm-lamp-dot--off {
+  background: rgba(144, 171, 208, 0.20);
+  border: 1px solid rgba(148, 184, 232, 0.24);
+}
+
+.kpi-grid--3 .kpi-value,
+.kpi-grid--4 .kpi-value {
+  font-size: clamp(1.14rem, 1.38vw, 1.46rem);
+}
+
+.kpi-card--featured .kpi-value {
+  color: var(--on-primary-container);
+}
+
+.kpi-sub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.kpi-ar-stack {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+.kpi-ar-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-ar-name {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.kpi-ar-pct {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.kpi-ar-val {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ar-kpi-divider {
+  width: 100%;
+  height: 1px;
+  background-color: var(--border-strong);
+  margin: 6px 0;
+}
+
+.charts-grid-s1 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.col-span-5 { grid-column: span 5; }
+.col-span-7 { grid-column: span 7; }
+.col-span-6 { grid-column: span 6; }
+.col-span-12 { grid-column: span 12; }
+
+.chart-card {
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chart-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.chart-title-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.card-accent-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.card-accent--amber { background-color: var(--primary-container); color: var(--primary); }
+.card-accent--cyan { background-color: var(--info-bg); color: var(--accent-cyan); }
+.card-accent--emerald { background-color: var(--success-bg); color: var(--accent-emerald); }
+.card-accent--violet { background-color: rgba(167, 139, 250, 0.16); color: var(--accent-violet); }
+
+.chart-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.chart-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.chart-box {
+  width: 100%;
+  height: 310px;
+}
+
+.chart-box--tall { height: 360px; }
+.chart-box--pie { height: 350px; }
+.chart-box--compact { height: 290px; }
+.chart-box--heatmap { height: 430px; }
+.chart-box--treemap { height: 420px; }
+.chart-box--radar { height: 360px; }
+
+/* Spotlight Cards below Chart 2 */
+.spotlight-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.spotlight-card {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular);
+  transition: border-color var(--dur-fast) var(--ease-smooth),
+              background-color var(--dur-fast) var(--ease-smooth),
+              transform var(--dur-fast) var(--ease-smooth);
+}
+
+.spotlight-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background-color: var(--glass-card-hover);
+}
+
+.spotlight-card--high { border-left: 4px solid var(--accent-emerald); }
+.spotlight-card--high.is-active {
+  border-color: var(--accent-emerald);
+  background-color: var(--success-bg);
+}
+
+.spotlight-card--low { border-left: 4px solid var(--accent-rose); }
+.spotlight-card--low.is-active {
+  border-color: var(--accent-rose);
+  background-color: var(--danger-bg);
+}
+
+.spotlight-hint {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.spotlight-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.spotlight-date {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.spotlight-val {
+  font-size: 0.96rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-weight: 800;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+/* --------------------------------------------------------------------------
+   8. Attach Rate Table + Expandable VAS Brand Rows
+   -------------------------------------------------------------------------- */
+
+.ar-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ar-table-wrap {
+  overflow-x: auto;
+}
+
+.ar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.ar-table th {
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.ar-table th.num,
+.ar-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ar-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.ar-row-group td {
+  background-color: var(--glass-card-hover);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ar-row-sub td:first-child {
+  padding-left: 20px;
+  color: var(--text-secondary);
+}
+
+.ar-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 2px 8px 2px 4px;
+  margin-left: -4px;
+  border-radius: var(--radius-xs);
+  color: var(--text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-smooth);
+}
+
+.ar-expand-btn:hover {
+  background-color: var(--glass-card-hover);
+}
+
+.ar-chevron {
+  color: var(--primary);
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease-smooth);
+}
+
+.ar-expand-btn.is-expanded .ar-chevron {
+  transform: rotate(90deg);
+}
+
+.ar-brand-count {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background-color: var(--glass-input);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.ar-row-brand td {
+  background-color: rgba(59, 130, 246, 0.06);
+  font-size: 0.79rem;
+}
+
+.ar-row-brand td:first-child {
+  padding-left: 38px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ar-brand-branch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-left: 1.5px solid var(--primary);
+  border-bottom: 1.5px solid var(--primary);
+  vertical-align: 1px;
+}
+
+.ar-block-divider td {
+  padding: 7px 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.ar-divider-line {
+  width: 100%;
+  height: 1.5px;
+  background-color: var(--border-strong);
+}
+
+.ar-bar-cell {
+  width: 120px;
+}
+
+.ar-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  overflow: hidden;
+}
+
+.ar-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--primary);
+}
+
+.ar-bar-fill--vas {
+  background-color: var(--accent-cyan);
+}
+
+.ar-bar-fill--vas-brand {
+  background-color: var(--accent-violet);
+}
+
+.store-highlight-note {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--on-primary-container);
+  background-color: var(--primary-container);
+  border: 1px solid var(--primary-border);
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+}
+
+/* --------------------------------------------------------------------------
+   9. Data Tables, Scrollable 10-Row Containers, Search & Sortable Headers
+   -------------------------------------------------------------------------- */
+
+.two-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.data-table-wrap {
+  overflow-x: auto;
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.data-table-wrap--scroll10 {
+  max-height: 410px;
+  overflow: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.81rem;
+}
+
+.data-table th {
+  text-align: left;
+  padding: 9px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.data-table-wrap--scroll10 thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--table-head-bg);
+}
+
+.data-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.data-table tbody tr:hover td {
+  background-color: var(--glass-card);
+}
+
+.data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.two-col-grid .data-table th,
+.two-col-grid .data-table td {
+  padding: 7px 5px;
+  font-size: 0.77rem;
+}
+
+.two-col-grid .sku-cell {
+  max-width: 118px;
+}
+
+.spark-col {
+  width: 78px;
+  text-align: center !important;
+}
+
+.spark-cell {
+  width: 78px;
+  padding: 4px 4px !important;
+  text-align: center;
+}
+
+.spark-svg {
+  display: block;
+  width: 72px;
+  height: 22px;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.dow-summary-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.dow-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular);
+  min-width: 0;
+}
+
+.dow-summary-card--overall {
+  border-color: var(--primary-border);
+  border-top-color: var(--border-top-highlight);
+  background: linear-gradient(145deg, var(--primary-container), rgba(59, 130, 246, 0.06));
+}
+
+.dow-summary-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dow-summary-val {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.dow-summary-sub {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.data-table th.num,
+.data-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rank-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background-color: var(--glass-input);
+  color: var(--text-secondary);
+}
+
+.rank-num--top {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  border: 1px solid var(--primary-border);
+}
+
+.sku-cell {
+  max-width: 240px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sku-main {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sku-sub {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.salesman-cell {
+  max-width: 220px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-cell {
+  max-width: 240px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ach-cell-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.traffic-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: rgba(6, 14, 28, 0.78);
+  border: 1px solid rgba(186, 222, 255, 0.16);
+  flex-shrink: 0;
+}
+
+[data-theme="light"] .traffic-light {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(15, 23, 42, 0.20);
+}
+
+.tl-bulb {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  opacity: 0.22;
+}
+
+.tl-bulb--red { background: #FF4D6D; }
+.tl-bulb--yellow { background: #FCD34D; }
+.tl-bulb--green { background: #22C55E; }
+
+.traffic-light--red .tl-bulb--red {
+  opacity: 1;
+  background: #FF4D6D;
+  box-shadow: 0 0 7px rgba(255, 77, 109, 0.90);
+}
+
+.traffic-light--yellow .tl-bulb--yellow {
+  opacity: 1;
+  background: #FBBF24;
+  box-shadow: 0 0 7px rgba(251, 191, 36, 0.90);
+}
+
+.traffic-light--green .tl-bulb--green {
+  opacity: 1;
+  background: #34D399;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.90);
+}
+
+.ach-pct-text {
+  min-width: 56px;
+  text-align: right;
+  font-weight: 800;
+}
+
+.ach-pct-text--red { color: #FB7185; }
+.ach-pct-text--yellow { color: #FCD34D; }
+.ach-pct-text--green { color: #34D399; }
+.ach-pct-text--none { color: var(--text-muted); font-weight: 600; }
+
+[data-theme="light"] .ach-pct-text--red { color: #B91C1C; }
+[data-theme="light"] .ach-pct-text--yellow { color: #92400E; }
+[data-theme="light"] .ach-pct-text--green { color: #047857; }
+
+.brand-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.days-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 58px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.days-pill--danger { background-color: var(--danger-bg); color: var(--danger); }
+.days-pill--warning { background-color: var(--warning-bg); color: var(--warning); }
+.days-pill--ok { background-color: var(--success-bg); color: var(--success); }
+.days-pill--none { background-color: var(--glass-input); color: var(--text-muted); }
+
+.runrate-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+.runrate-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.runrate-meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--glass-input);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Search Box inside each Runrate Panel */
+.panel-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.panel-search-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.panel-search-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.panel-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 34px 0 34px;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+}
+
+.panel-search-clear {
+  position: absolute;
+  right: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.panel-search-clear:hover {
+  background-color: var(--glass-card-hover);
+  color: var(--text-primary);
+}
+
+/* Sortable Table Headers (Section 4) */
+.th-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: left;
+  padding: 2px 0;
+  transition: color var(--dur-fast) var(--ease-smooth);
+}
+
+.data-table th.num .th-sort-btn {
+  justify-content: flex-end;
+}
+
+.th-sort-btn:hover,
+.th-sort-btn.is-sorted {
+  color: var(--primary);
+}
+
+.th-sort-icon::after {
+  content: "⇅";
+  font-size: 0.72rem;
+  opacity: 0.45;
+}
+
+.th-sort-btn.is-sorted[data-dir="asc"] .th-sort-icon::after {
+  content: "▲";
+  opacity: 1;
+}
+
+.th-sort-btn.is-sorted[data-dir="desc"] .th-sort-icon::after {
+  content: "▼";
+  opacity: 1;
+}
+
+.table-foot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.unpriced-footnote {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   10. Empty States, Modals, Toasts & Footer
+   -------------------------------------------------------------------------- */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 20px;
+  min-height: 200px;
+  border-radius: var(--radius-md);
+  background-color: var(--glass-card);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+}
+
+.empty-state-title {
+  margin: 0 0 4px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.empty-state-desc {
+  margin: 0;
+  max-width: 460px;
+  font-size: 0.83rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background-color: var(--backdrop-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 680px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background-color: var(--glass-popover);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg), var(--inner-specular);
+  padding: 24px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--space-4);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+
+.icon-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.icon-close-btn:hover {
+  background-color: var(--glass-card-hover);
+  color: var(--text-primary);
+}
+
+.warning-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+#toast-root {
+  position: fixed;
+  top: 76px;
+  right: 24px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 380px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--glass-popover);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.toast--success { border-left: 4px solid var(--success); }
+.toast--error { border-left: 4px solid var(--danger); }
+.toast--warning { border-left: 4px solid var(--warning); }
+.toast--info { border-left: 4px solid var(--info); }
+
+.toast-msg { flex: 1; }
+
+.app-footer {
+  max-width: var(--container-max);
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-6) var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   11. Responsive Breakpoints (Tablet <= 1199px, Drawer <= 1023px, Mobile <= 768px)
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1240px) {
+  .updated-pill {
+    display: none;
+  }
+
+  .global-select-store {
+    min-width: 140px;
+    max-width: 185px;
+  }
+
+  .global-mp-wrap .mp-trigger {
+    min-width: 132px;
+  }
+}
+
+@media (max-width: 1199px) {
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .kpi-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .col-span-5,
+  .col-span-7,
+  .col-span-6 {
+    grid-column: span 12;
+  }
+
+  .two-col-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1023px) {
+  .kpi-grid--s1-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-value--hero {
+    white-space: normal;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: var(--sidebar-w) !important;
+    padding: 18px 14px !important;
+    transform: translate3d(-105%, 0, 0);
+    transition: transform var(--dur-med) var(--ease-smooth);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .app-sidebar.is-collapsed .sidebar-brand-text,
+  .app-sidebar.is-collapsed .sidebar-link-text,
+  .app-sidebar.is-collapsed .sidebar-btn-text {
+    display: inline;
+  }
+
+  .app-sidebar.is-collapsed .sidebar-head {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .app-sidebar.is-collapsed .sidebar-link {
+    justify-content: flex-start;
+    padding: 0 12px;
+  }
+
+  .sidebar-collapse-btn {
+    display: none;
+  }
+
+  .app-sidebar.is-open {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .sidebar-close-btn {
+    display: inline-flex;
+  }
+
+  .hamburger-btn {
+    display: inline-flex;
+  }
+
+  .top-bar-mobile-title {
+    display: block;
+  }
+
+  .top-bar-inner {
+    flex-wrap: wrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .top-bar-left {
+    display: contents;
+  }
+
+  .hamburger-btn {
+    order: 1;
+  }
+
+  .top-bar-mobile-title {
+    order: 2;
+    margin-right: auto;
+  }
+
+  .top-bar-actions {
+    order: 3;
+  }
+
+  .global-filter-toggle-btn {
+    display: inline-flex;
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  .global-filters {
+    order: 4;
+    flex: 1 0 100%;
+    display: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px 0 4px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .global-filters.is-open {
+    display: grid;
+  }
+
+  .global-filter-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .global-select-year,
+  .global-select-store,
+  .global-mp-wrap .mp-trigger {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 768px) {
+  .top-bar-inner,
+  .main-container,
+  .app-footer {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .updated-pill,
+  #replace-data-btn {
+    display: none;
+  }
+
+  .global-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-section {
+    padding: 16px;
+    border-radius: var(--radius-lg);
+  }
+
+  .section-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .section-controls-wrap {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .section-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .section-controls {
+    display: none;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--glass-card);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .section-controls.is-filters-open {
+    display: grid;
+  }
+
+  .section-controls .btn--export {
+    display: none;
+  }
+
+  .filter-field,
+  .filter-select-store,
+  .filter-select-brand,
+  .mp-trigger,
+  .select,
+  .btn,
+  .theme-toggle-btn,
+  .pill-btn,
+  .panel-search-input {
+    min-height: 44px;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .mp-popover {
+    left: 0;
+    right: auto;
+    width: min(300px, calc(100vw - 44px));
+  }
+
+  .kpi-grid,
+  .kpi-grid--4,
+  .kpi-grid--3,
+  .kpi-grid--s1-hero,
+  .kpi-grid--s1-secondary,
+  .spotlight-row,
+  .dow-summary-row {
+    grid-template-columns: 1fr;
+  }
+
+  .brand-sales-layout {
+    flex-direction: column;
+  }
+
+  .brand-legend-table-wrap {
+    flex: none;
+    width: 100%;
+  }
+
+  .col-span-6 {
+    grid-column: span 12;
+  }
+
+  .chart-card {
+    padding: 14px;
+  }
+
+  .chart-box { height: 270px; }
+  .chart-box--tall { height: 320px; }
+  .chart-box--pie { height: 300px; }
+  .chart-box--heatmap { height: 330px; }
+  .chart-box--treemap { height: 350px; }
+  .chart-box--radar { height: 300px; }
+
+  #toast-root {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   12. Light GPU-Composited Animations (transform & opacity only)
+   -------------------------------------------------------------------------- */
+
+@keyframes gateShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-10px, 0, 0); }
+  36% { transform: translate3d(9px, 0, 0); }
+  54% { transform: translate3d(-6px, 0, 0); }
+  72% { transform: translate3d(4px, 0, 0); }
+  90% { transform: translate3d(-2px, 0, 0); }
+}
+
+.is-shaking {
+  animation: gateShake 280ms var(--ease-smooth) both;
+}
+
+@keyframes panelFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.reveal-section {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.is-entering {
+  animation: panelFade 240ms var(--ease-smooth) both;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toastOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.98);
+  }
+}
+
+.toast {
+  animation: toastIn 220ms var(--ease-smooth) both;
+}
+
+.toast.is-leaving {
+  animation: toastOut 180ms var(--ease-smooth) both;
+  pointer-events: none;
+}
+
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalPanelIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.modal-backdrop {
+  animation: modalBackdropIn 200ms var(--ease-smooth) both;
+}
+
+.modal-panel {
+  animation: modalPanelIn 240ms var(--ease-smooth) both;
+}
+
+@keyframes skeletonShimmer {
+  0% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+  100% { opacity: 0.45; }
+}
+
+.skeleton-block {
+  animation: skeletonShimmer 1.2s ease-in-out infinite;
+}
+
+.btn:active:not(:disabled),
+.seg-btn:active:not(:disabled),
+.pill-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.kpi-card,
+.spotlight-card,
+.chart-card {
+  transition: transform 220ms var(--ease-smooth),
+              border-color 220ms var(--ease-smooth),
+              background-color 220ms var(--ease-smooth);
+}
+
+.kpi-card:hover,
+.spotlight-card:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
+.is-exporting *,
+.is-exporting *::before,
+.is-exporting *::after {
+  animation: none !important;
+  transition: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .kpi-card:hover,
+  .spotlight-card:hover {
+    transform: none !important;
+  }
+}
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="ambient-orb ambient-orb--blue"></span>
+    <span class="ambient-orb ambient-orb--cyan"></span>
+    <span class="ambient-orb ambient-orb--indigo"></span>
+    <span class="ambient-orb ambient-orb--warm"></span>
+  </div>
+  <!-- Password Gate Screen (client-side UX gate only) -->
+  <section id="auth-screen" class="auth-screen" aria-label="Gerbang Akses Dashboard">
+    <div id="auth-card" class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/>
+            <rect x="7" y="10" width="3" height="7" rx="1"/>
+            <rect x="12" y="6" width="3" height="11" rx="1"/>
+            <rect x="17" y="13" width="3" height="4" rx="1"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="auth-title">SPV Retail Dashboard</h2>
+          <p class="auth-sub">Area CIKS (Blibli, Huawei, SEP)</p>
+        </div>
+      </div>
+
+      <p class="auth-desc">Masukkan password akses untuk membuka laporan penjualan, top SKU, stock treemap, performa salesman, dan payment.</p>
+
+      <form id="auth-form" novalidate>
+        <div class="field-group">
+          <label for="auth-password" class="field-label">Password Dashboard</label>
+          <div class="auth-input-wrap">
+            <input
+              id="auth-password"
+              type="password"
+              class="input"
+              autocomplete="current-password"
+              placeholder="Masukkan password"
+              required
+            >
+            <button
+              type="button"
+              id="auth-toggle-pass"
+              class="toggle-pass-btn"
+              aria-label="Tampilkan password"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <p id="auth-error" class="auth-error" role="alert" aria-live="polite"></p>
+
+        <button type="submit" id="auth-submit-btn" class="btn btn--primary auth-submit">Buka Dashboard</button>
+      </form>
+
+      <p class="auth-note">Sesi tetap terbuka selama tab browser aktif. Data diproses lokal tanpa server.</p>
+    </div>
+  </section>
+
+  <!-- Main Dashboard Shell -->
+  <div id="app-shell" class="app-shell" hidden>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Frosted Left Sidebar Navigation (Collapsible) -->
+    <aside id="app-sidebar" class="app-sidebar" aria-label="Navigasi Utama">
+      <div class="sidebar-head">
+        <div class="sidebar-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"/>
+              <rect x="7" y="10" width="3" height="7" rx="1"/>
+              <rect x="12" y="6" width="3" height="11" rx="1"/>
+              <rect x="17" y="13" width="3" height="4" rx="1"/>
+            </svg>
+          </div>
+          <div class="sidebar-brand-text">
+            <div class="sidebar-title">SPV Retail</div>
+            <p class="sidebar-sub">Dashboard Analytics</p>
+          </div>
+        </div>
+        <button type="button" id="sidebar-collapse-btn" class="sidebar-collapse-btn" aria-label="Ciutkan sidebar" aria-expanded="true" title="Ciutkan / Perluas Sidebar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Tutup menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Daftar Section">
+        <a href="#section-sales" class="sidebar-link is-active" title="1. Sales Overview">
+          <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="sidebar-link-text">1. Sales Overview</span>
+        </a>
+        <a href="#section-sku" class="sidebar-link" title="2. Product">
+          <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h5"/></svg>
+          <span class="sidebar-link-text">2. Product</span>
+        </a>
+        <a href="#section-stock" class="sidebar-link" title="3. Stock">
+          <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span class="sidebar-link-text">3. Stock</span>
+        </a>
+        <a href="#section-salesman" class="sidebar-link" title="4. Frontliner">
+          <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="sidebar-link-text">4. Frontliner</span>
+        </a>
+        <a href="#section-payment" class="sidebar-link" title="5. Payment">
+          <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          <span class="sidebar-link-text">5. Payment</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button type="button" id="sidebar-replace-btn" class="btn btn--secondary btn--sm" hidden title="Replace Data" aria-label="Replace Data">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="sidebar-btn-text">Replace Data</span>
+        </button>
+        <button type="button" id="sidebar-lock-btn" class="btn btn--ghost btn--sm" title="Kunci Sesi" aria-label="Kunci Sesi">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span class="sidebar-btn-text">Kunci Sesi</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="app-workspace">
+      <!-- Top Bar with Global Filters (Year, Multi-Select Month, Store) -->
+      <header class="top-bar">
+        <div class="top-bar-inner">
+          <div class="top-bar-left">
+            <button type="button" id="sidebar-open-btn" class="hamburger-btn" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="app-sidebar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <div class="top-bar-mobile-title">
+              <h1 class="app-title">SPV Retail</h1>
+            </div>
+            <div id="global-filters-bar" class="global-filters" hidden role="region" aria-label="Filter Global">
+              <div class="global-filter-item">
+                <label for="global-year" class="global-filter-label">Tahun</label>
+                <select id="global-year" class="select global-select-year" aria-label="Tahun Global"></select>
+              </div>
+              <div class="global-filter-item">
+                <span class="global-filter-label">Bulan</span>
+                <div id="global-month-picker" class="global-mp-wrap"></div>
+              </div>
+              <div class="global-filter-item">
+                <label for="global-store" class="global-filter-label">Toko</label>
+                <select id="global-store" class="select global-select-store" aria-label="Toko Global"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="top-bar-actions">
+            <button type="button" id="global-filter-toggle-btn" class="btn btn--secondary btn--sm global-filter-toggle-btn" hidden aria-expanded="false" aria-controls="global-filters-bar">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span id="global-filter-mobile-summary">Filter</span>
+            </button>
+
+            <div id="topbar-updated-pill" class="updated-pill tabular-nums" hidden>
+              <span class="updated-dot" aria-hidden="true"></span>
+              <span id="topbar-updated-text">-</span>
+            </div>
+
+            <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" data-theme-toggle aria-pressed="false" aria-label="Ganti ke Light Mode">
+              <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+              </svg>
+              <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              </svg>
+              <span class="theme-toggle-label">Dark</span>
+            </button>
+
+            <button type="button" id="replace-data-btn" class="btn btn--secondary btn--sm" hidden>Replace Data</button>
+            <button type="button" id="lock-btn" class="btn btn--ghost btn--sm">Kunci</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-container">
+        <h1 class="sr-only">SPV Sales &amp; Stock Dashboard</h1>
+
+        <!-- Initial Upload Dropzone -->
+        <section id="upload-stage" class="upload-stage" aria-label="Upload File Excel">
+          <div id="initial-dropzone" class="dropzone-card">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+                <path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/>
+              </svg>
+            </div>
+            <h2 class="dropzone-title">Upload Raw Excel Dashboard (.xlsx)</h2>
+            <p class="dropzone-desc">
+              Tarik dan lepas file Excel ke kotak ini atau pilih dari perangkat Anda. Mendukung master v2 (SKU 2 + Payment) maupun master lama, diproses 100% lokal dan tersimpan di IndexedDB.
+            </p>
+            <div class="dropzone-actions">
+              <button type="button" id="initial-browse-btn" class="btn btn--primary">Pilih File Excel (.xlsx)</button>
+            </div>
+            <input type="file" id="initial-file-input" accept=".xlsx" class="sr-only" aria-label="Pilih file Excel">
+            <div class="dropzone-meta">Sheet wajib: <strong>Sales</strong>, <strong>Stock</strong>, <strong>Target</strong> (sheet <strong>Payment</strong> opsional).</div>
+            <div id="initial-parse-error" class="parse-error-box" hidden role="alert"></div>
+          </div>
+        </section>
+
+        <!-- Loading State -->
+        <section id="loading-stage" aria-label="Memproses Data Excel" hidden>
+          <div class="loading-panel">
+            <div class="loading-header">
+              <h2 class="loading-title">Memproses &amp; Mengagregasi Data Excel</h2>
+              <span id="loading-pct" class="loading-pct tabular-nums">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="loading-progress-fill" class="progress-fill"></div>
+            </div>
+            <p id="loading-status" class="loading-status">Membaca file...</p>
+          </div>
+          <div class="skeleton-grid" aria-hidden="true">
+            <div class="skeleton-block"></div>
+            <div class="skeleton-block"></div>
+            <div class="skeleton-block"></div>
+            <div class="skeleton-block"></div>
+          </div>
+          <div class="skeleton-chart-grid" aria-hidden="true">
+            <div class="skeleton-block skeleton-chart"></div>
+            <div class="skeleton-block skeleton-chart"></div>
+          </div>
+        </section>
+
+        <!-- Loaded Dashboard Content -->
+        <div id="dashboard-content" hidden>
+          <!-- Dataset Summary Strip -->
+          <aside class="summary-strip" aria-label="Ringkasan Dataset">
+            <div class="summary-stats">
+              <div class="summary-stat">
+                <span class="summary-stat-label">File Sumber</span>
+                <span id="sum-file-name" class="summary-stat-val">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Sales</span>
+                <span id="sum-sales-rows" class="summary-stat-val tabular-nums">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Stock</span>
+                <span id="sum-stock-rows" class="summary-stat-val tabular-nums">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Target</span>
+                <span id="sum-target-rows" class="summary-stat-val tabular-nums">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Payment</span>
+                <span id="sum-payment-rows" class="summary-stat-val tabular-nums">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Distinct SKU / SKU 2</span>
+                <span id="sum-sku-counts" class="summary-stat-val tabular-nums">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Rentang Tanggal</span>
+                <span id="sum-date-range" class="summary-stat-val tabular-nums">-</span>
+              </div>
+              <div class="summary-stat">
+                <span class="summary-stat-label">Toko</span>
+                <span id="sum-store-count" class="summary-stat-val tabular-nums">-</span>
+              </div>
+            </div>
+            <button type="button" id="sum-warnings-btn" class="summary-warnings-btn" hidden>
+              <span>Catatan Data (<span id="sum-warnings-count">0</span>)</span>
+            </button>
+          </aside>
+
+          <!-- ================================================================
+               SECTION 1: SALES OVERVIEW
+               ================================================================ -->
+          <section id="section-sales" class="dash-section reveal-section" data-export-section aria-labelledby="s1-heading">
+            <div class="export-banner">
+              <h2 class="export-banner-title">1. Sales Overview</h2>
+              <span class="export-banner-filters">-</span>
+            </div>
+
+            <header class="section-header">
+              <div class="section-heading-group">
+                <span class="section-kicker">SECTION 1</span>
+                <h2 id="s1-heading" class="section-title">Sales Overview</h2>
+                <p class="section-desc">KPI penjualan, pencapaian target &amp; brand, tren harian &amp; bulanan (MoM), pola hari, ASP radar, attach rate VAS per brand, serta heatmap brand.</p>
+              </div>
+              <div class="section-controls-wrap no-export">
+                <button type="button" id="export-s1-btn" class="btn btn--export">Export PNG</button>
+              </div>
+            </header>
+
+            <!-- KPI Hero Strip (2 rows: 3 Hero Cards + 2 Secondary Cards) -->
+            <div class="kpi-grid--s1-hero">
+              <div class="kpi-card kpi-card--hero">
+                <div class="kpi-head">
+                  <span class="kpi-label">Target</span>
+                  <span class="kpi-dot kpi-dot--cyan" aria-hidden="true"></span>
+                </div>
+                <div id="kpi-target-val" class="kpi-value kpi-value--hero tabular-nums">-</div>
+                <span id="kpi-target-sub" class="kpi-sub tabular-nums">Target periode</span>
+              </div>
+              <div class="kpi-card kpi-card--hero kpi-card--featured">
+                <div class="kpi-head">
+                  <span class="kpi-label">Actual (Total Net Sales)</span>
+                  <span class="kpi-dot kpi-dot--amber" aria-hidden="true"></span>
+                </div>
+                <div id="kpi-total-net" class="kpi-value kpi-value--hero tabular-nums">Rp 0</div>
+                <span class="kpi-sub">Semua kategori (termasuk netting retur)</span>
+                <div class="kpi-seg-wrap">
+                  <div class="kpi-seg-meta">
+                    <span>Progres vs Target</span>
+                    <span id="kpi-actual-progress-text" class="kpi-seg-pct tabular-nums">-</span>
+                  </div>
+                  <div id="kpi-actual-progress-bar" class="kpi-seg-bar" role="progressbar" aria-label="Progres Actual terhadap Target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ach-tier="none">
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                    <span class="kpi-seg-cell"><span class="kpi-seg-fill"></span></span>
+                  </div>
+                </div>
+              </div>
+              <div id="kpi-ach-card" class="kpi-card kpi-card--hero kpi-card--ach" data-ach-tier="none">
+                <div class="kpi-head">
+                  <span class="kpi-label">Overall Achievement</span>
+                  <span id="kpi-ach-dot" class="kpi-dot kpi-dot--violet" data-ach-tier="none" aria-hidden="true"></span>
+                </div>
+                <div id="kpi-ach-pct" class="kpi-value kpi-value--ach tabular-nums" data-ach-tier="none">-</div>
+                <span id="kpi-ach-sub" class="kpi-sub tabular-nums">Target: -</span>
+                <div id="kpi-ach-est-row" class="kpi-est-row" hidden>
+                  <span id="kpi-ach-est-label" class="kpi-est-label">Estimasi</span>
+                  <span id="kpi-ach-est-val" class="kpi-est-val tabular-nums" data-ach-tier="none">-</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="kpi-grid--s1-secondary">
+              <div class="kpi-card kpi-card--compact">
+                <div class="kpi-head">
+                  <span class="kpi-label">Device Sales (Net)</span>
+                  <span class="kpi-dot kpi-dot--emerald" aria-hidden="true"></span>
+                </div>
+                <div id="kpi-device-net" class="kpi-value tabular-nums">Rp 0</div>
+                <span id="kpi-device-qty" class="kpi-sub tabular-nums">0 unit DEVICE</span>
+              </div>
+              <div class="kpi-card kpi-card--compact">
+                <span class="kpi-label">Attach Rate (Non-GIFT)</span>
+                <div class="kpi-ar-stack">
+                  <div class="kpi-ar-row">
+                    <span class="kpi-ar-name">ACC</span>
+                    <span id="kpi-ar-acc-pct" class="kpi-ar-pct tabular-nums">0.0%</span>
+                    <span id="kpi-ar-acc-net" class="kpi-ar-val tabular-nums">Rp 0</span>
+                  </div>
+                  <div class="ar-kpi-divider" aria-hidden="true"></div>
+                  <div class="kpi-ar-row">
+                    <span class="kpi-ar-name">VAS</span>
+                    <span id="kpi-ar-vas-pct" class="kpi-ar-pct tabular-nums">0.0%</span>
+                    <span id="kpi-ar-vas-net" class="kpi-ar-val tabular-nums">Rp 0</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="charts-grid-s1">
+              <!-- Row 1 Left: Sales by Brand + Contribution Legend Table -->
+              <article class="chart-card col-span-7">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Sales by Brand (DEVICE Net)</h3>
+                    <p class="chart-subtitle">7 brand utama diurutkan dari nilai tertinggi beserta porsi kontribusi (%)</p>
+                  </div>
+                </div>
+                <div id="s1-brand-body" class="brand-sales-layout">
+                  <div id="chart-s1-brand" class="brand-sales-chart" data-chart-id="chart-s1-brand"></div>
+                  <div id="s1-brand-legend-wrap" class="brand-legend-table-wrap">
+                    <table class="brand-legend-table" aria-label="Kontribusi Sales per Brand">
+                      <thead>
+                        <tr>
+                          <th>Brand</th>
+                          <th class="num">Kontribusi</th>
+                        </tr>
+                      </thead>
+                      <tbody id="s1-brand-legend-tbody"></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div id="empty-s1-brand" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada penjualan DEVICE</p>
+                  <p class="empty-state-desc">Tidak terdapat transaksi untuk 7 brand utama pada filter ini.</p>
+                </div>
+              </article>
+
+              <!-- Row 1 Right (Item 3): Achievement by Brand beside Sales by Brand -->
+              <article class="chart-card col-span-5">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Achievement by Brand</h3>
+                    <p class="chart-subtitle">DEVICE Net vs Target brand (bawah batang: T = Target, N = Net)</p>
+                  </div>
+                </div>
+                <div id="chart-s1-brand-ach" class="chart-box" data-chart-id="chart-s1-brand-ach"></div>
+                <div id="empty-s1-brand-ach" class="empty-state" hidden>
+                  <p class="empty-state-title">Target brand tidak tersedia</p>
+                  <p class="empty-state-desc">Data Target tersedia untuk tahun 2026. Pilih bulan di tahun 2026 untuk melihat achievement per brand.</p>
+                </div>
+              </article>
+
+              <!-- Row 2: Daily Sales Trend -->
+              <article class="chart-card col-span-12">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Daily Sales Trend</h3>
+                    <p class="chart-subtitle">Tren harian aktual vs rata-rata 3 bulan lalu &amp; MA 10 hari</p>
+                  </div>
+                </div>
+                <div id="chart-s1-daily" class="chart-box" data-chart-id="chart-s1-daily"></div>
+                <div id="empty-s1-daily" class="empty-state" hidden>
+                  <p class="empty-state-title">Belum ada data harian</p>
+                  <p class="empty-state-desc">Tidak ada transaksi penjualan pada bulan dan toko terpilih.</p>
+                </div>
+                <div class="spotlight-row">
+                  <button type="button" id="spot-high-btn" class="spotlight-card spotlight-card--high" aria-pressed="false">
+                    <div>
+                      <div class="spotlight-tag">HARI TERTINGGI</div>
+                      <div id="spot-high-date" class="spotlight-date">-</div>
+                      <div class="spotlight-hint">Klik untuk sorot di grafik</div>
+                    </div>
+                    <div id="spot-high-val" class="spotlight-val tabular-nums">-</div>
+                  </button>
+                  <button type="button" id="spot-low-btn" class="spotlight-card spotlight-card--low" aria-pressed="false">
+                    <div>
+                      <div class="spotlight-tag">HARI TERENDAH (ADA TRANSAKSI)</div>
+                      <div id="spot-low-date" class="spotlight-date">-</div>
+                      <div class="spotlight-hint">Klik untuk sorot di grafik</div>
+                    </div>
+                    <div id="spot-low-val" class="spotlight-val tabular-nums">-</div>
+                  </button>
+                </div>
+              </article>
+
+              <!-- Row 3 (Item 4): Sales Monthly Trend + MoM % -->
+              <article class="chart-card col-span-12">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Sales Monthly Trend &amp; MoM Growth %</h3>
+                    <p class="chart-subtitle">Total Net per bulan terpilih beserta pertumbuhan % vs bulan kalender sebelumnya</p>
+                  </div>
+                  <span id="s1-monthly-mom-badge" class="pill-chip tabular-nums" hidden>-</span>
+                </div>
+                <div id="chart-s1-monthly" class="chart-box chart-box--compact" data-chart-id="chart-s1-monthly"></div>
+                <div id="empty-s1-monthly" class="empty-state" hidden>
+                  <p class="empty-state-title">Belum ada data tren bulanan</p>
+                  <p class="empty-state-desc">Tidak terdapat transaksi pada bulan terpilih.</p>
+                </div>
+              </article>
+
+              <!-- Row 4 Left (Item 5): Average by Day of Week + 3 Summary Figures -->
+              <article class="chart-card col-span-6">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Average by Day of Week</h3>
+                    <p class="chart-subtitle">Rata-rata harian DEVICE saja per hari Senin hingga Minggu pada bulan terpilih</p>
+                  </div>
+                  <div class="seg-control no-export" role="group" aria-label="Metrik hari">
+                    <button type="button" class="seg-btn is-active" data-s1-dow="value" aria-pressed="true">Value (IDR)</button>
+                    <button type="button" class="seg-btn" data-s1-dow="qty" aria-pressed="false">Quantity</button>
+                  </div>
+                </div>
+                <div id="chart-s1-dow" class="chart-box chart-box--compact" data-chart-id="chart-s1-dow"></div>
+                <div id="empty-s1-dow" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada data hari</p>
+                  <p class="empty-state-desc">Tidak ditemukan transaksi DEVICE pada periode dan toko ini.</p>
+                </div>
+                <div id="s1-dow-summary" class="dow-summary-row" hidden>
+                  <div class="dow-summary-card">
+                    <span class="dow-summary-label">Rata-rata Sen-Kam</span>
+                    <span id="s1-dow-weekday-val" class="dow-summary-val tabular-nums">-</span>
+                    <span id="s1-dow-weekday-sub" class="dow-summary-sub tabular-nums">-</span>
+                  </div>
+                  <div class="dow-summary-card">
+                    <span class="dow-summary-label">Rata-rata Jum-Min</span>
+                    <span id="s1-dow-weekend-val" class="dow-summary-val tabular-nums">-</span>
+                    <span id="s1-dow-weekend-sub" class="dow-summary-sub tabular-nums">-</span>
+                  </div>
+                  <div class="dow-summary-card dow-summary-card--overall">
+                    <span class="dow-summary-label">Rata-rata Keseluruhan</span>
+                    <span id="s1-dow-overall-val" class="dow-summary-val tabular-nums">-</span>
+                    <span id="s1-dow-overall-sub" class="dow-summary-sub tabular-nums">-</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Row 4 Right (Item 6): Weekday ASP Radar moved into Section 1 -->
+              <article class="chart-card col-span-6">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Weekday ASP Radar (Senin s/d Minggu)</h3>
+                    <p class="chart-subtitle">Average Selling Price (DEVICE Net / DEVICE Qty) per hari mengikuti filter aktif</p>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <span id="s1-radar-peak" class="pill-chip pill-chip--positive tabular-nums" hidden>-</span>
+                    <span id="s1-radar-low" class="pill-chip pill-chip--amber tabular-nums" hidden>-</span>
+                  </div>
+                </div>
+                <div id="chart-s1-radar" class="chart-box chart-box--radar" data-chart-id="chart-s1-radar"></div>
+                <div id="empty-s1-radar" class="empty-state" hidden>
+                  <p class="empty-state-title">Data ASP mingguan kosong</p>
+                  <p class="empty-state-desc">Tidak ditemukan transaksi DEVICE dengan Qty &gt; 0 pada filter aktif ini.</p>
+                </div>
+              </article>
+
+              <!-- Row 5: Attach Rate & Value (with Expandable VAS Brand Breakdown) -->
+              <article class="chart-card col-span-12">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Attach Rate (AR) &amp; Value</h3>
+                    <p class="chart-subtitle">Rasio Qty ACC &amp; VAS terhadap Qty DEVICE (klik Insurance / Provider untuk detail brand)</p>
+                  </div>
+                  <span id="ar-device-basis" class="ar-meta-badge tabular-nums">Basis DEVICE: 0 unit</span>
+                </div>
+                <div id="ar-table-container" class="ar-table-wrap">
+                  <table class="ar-table">
+                    <thead>
+                      <tr>
+                        <th>Kategori / Brand</th>
+                        <th class="num">Qty</th>
+                        <th class="num">AR %</th>
+                        <th>Proporsi</th>
+                        <th class="num">Value (IDR)</th>
+                      </tr>
+                    </thead>
+                    <tbody id="ar-tbody"></tbody>
+                  </table>
+                </div>
+                <div id="empty-s1-ar" class="empty-state" hidden>
+                  <p class="empty-state-title">Belum ada data Attach Rate</p>
+                  <p class="empty-state-desc">Tidak terdapat penjualan DEVICE, ACC, atau VAS pada filter ini.</p>
+                </div>
+              </article>
+
+              <!-- Row 6: Brand Sales Heatmap (Static Matrix + Neon Lamp Highlight) -->
+              <article class="chart-card col-span-12">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Brand Sales Heatmap per Toko (DEVICE Net)</h3>
+                    <p class="chart-subtitle">Matriks statis seluruh toko &amp; bulan (Jan-Des): sel menyala neon untuk filter aktif, redup di luar filter</p>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                    <span id="s1-hm-total-badge" class="pill-chip pill-chip--amber tabular-nums">-</span>
+                    <div id="s1-hm-brands" class="pill-group no-export" role="group" aria-label="Pilih brand heatmap"></div>
+                  </div>
+                </div>
+                <div id="chart-s1-heatmap" class="chart-box chart-box--heatmap" data-chart-id="chart-s1-heatmap"></div>
+                <div id="s1-hm-legend" class="hm-legend-bar" hidden>
+                  <div class="hm-scale-group">
+                    <span>Rp 0</span>
+                    <span class="hm-neon-gradient" aria-hidden="true"></span>
+                    <span id="s1-hm-max-label" class="tabular-nums">-</span>
+                  </div>
+                  <div class="hm-status-group">
+                    <span class="hm-lamp-dot hm-lamp-dot--on" aria-hidden="true"></span>
+                    <span>Menyala = Masuk Filter</span>
+                    <span class="hm-lamp-dot hm-lamp-dot--off" aria-hidden="true" style="margin-left:8px;"></span>
+                    <span>Redup = Di Luar Filter</span>
+                  </div>
+                </div>
+                <div id="empty-s1-heatmap" class="empty-state" hidden>
+                  <p class="empty-state-title">Heatmap kosong</p>
+                  <p class="empty-state-desc">Tidak ada penjualan DEVICE untuk brand pada tahun ini.</p>
+                </div>
+              </article>
+
+              <!-- Row 7: Store Contribution & Achievement per Store -->
+              <article class="chart-card col-span-6">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Store Contribution</h3>
+                    <p class="chart-subtitle">Porsi Total Net seluruh toko pada bulan terpilih</p>
+                  </div>
+                  <span id="s1-pie-highlight-note" class="store-highlight-note" hidden></span>
+                </div>
+                <div id="chart-s1-pie" class="chart-box chart-box--pie" data-chart-id="chart-s1-pie"></div>
+                <div id="empty-s1-pie" class="empty-state" hidden>
+                  <p class="empty-state-title">Kontribusi toko kosong</p>
+                  <p class="empty-state-desc">Total Net area pada periode ini bernilai nol.</p>
+                </div>
+              </article>
+
+              <article class="chart-card col-span-6">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Achievement per Store</h3>
+                    <p class="chart-subtitle">Actual Total Net vs akumulasi Target bulan terpilih, urut % tertinggi</p>
+                  </div>
+                </div>
+                <div id="chart-s1-ach" class="chart-box chart-box--tall" data-chart-id="chart-s1-ach"></div>
+                <div id="empty-s1-ach" class="empty-state" hidden>
+                  <p class="empty-state-title">Target tidak tersedia</p>
+                  <p class="empty-state-desc">Data Target tersedia untuk tahun 2026. Pilih bulan di tahun 2026 untuk melihat peringkat achievement.</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="export-footer">
+              <span class="export-footer-updated">-</span>
+              <span class="export-footer-exported">-</span>
+            </div>
+          </section>
+
+          <!-- ================================================================
+               SECTION 2: PRODUCT (TOP 10 CHART + TOP 20 TABLE)
+               ================================================================ -->
+          <section id="section-sku" class="dash-section reveal-section" data-export-section aria-labelledby="s2-heading">
+            <div class="export-banner">
+              <h2 class="export-banner-title">2. Product</h2>
+              <span class="export-banner-filters">-</span>
+            </div>
+
+            <header class="section-header">
+              <div class="section-heading-group">
+                <span class="section-kicker">SECTION 2</span>
+                <h2 id="s2-heading" class="section-title">Product</h2>
+                <p id="s2-total-basis" class="section-desc tabular-nums">Grafik Top 10 SKU dan tabel Top 20 SKU (DEVICE saja) per Quantity &amp; Value.</p>
+              </div>
+              <div class="section-controls-wrap no-export">
+                <div class="section-mobile-bar">
+                  <button type="button" class="btn btn--secondary section-filter-toggle" data-filter-toggle="s2-controls" aria-expanded="false" aria-controls="s2-controls">
+                    <span class="filter-toggle-text">Filter</span>
+                  </button>
+                  <button type="button" class="btn btn--export" onclick="document.getElementById('export-s2-btn').click()">Export PNG</button>
+                </div>
+                <div id="s2-controls" class="section-controls">
+                  <div class="filter-field">
+                    <label for="s2-brand" class="filter-label">Brand</label>
+                    <select id="s2-brand" class="select filter-select-brand"></select>
+                  </div>
+                  <div class="filter-field">
+                    <label for="s2-cat2" class="filter-label">Category 2</label>
+                    <select id="s2-cat2" class="select filter-select-brand"></select>
+                  </div>
+                  <button type="button" id="export-s2-btn" class="btn btn--export">Export PNG</button>
+                </div>
+              </div>
+            </header>
+
+            <div class="two-col-grid">
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Top 10 Chart / Top 20 Table by Quantity</h3>
+                    <p class="chart-subtitle">Grafik menampilkan Top 10; tabel menampilkan Top 20 SKU (scroll untuk baris 11 sampai 20)</p>
+                  </div>
+                </div>
+                <div id="chart-s2-qty" class="chart-box chart-box--compact" data-chart-id="chart-s2-qty"></div>
+                <div id="s2-table-qty-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Rank</th>
+                        <th>SKU</th>
+                        <th>Brand</th>
+                        <th class="num">Qty</th>
+                        <th class="num">Value (IDR)</th>
+                        <th class="num">Share %</th>
+                      </tr>
+                    </thead>
+                    <tbody id="s2-tbody-qty"></tbody>
+                  </table>
+                </div>
+                <div id="empty-s2-qty" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada SKU DEVICE</p>
+                  <p class="empty-state-desc">Filter saat ini tidak memiliki penjualan DEVICE dengan SKU valid.</p>
+                </div>
+              </article>
+
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Top 10 Chart / Top 20 Table by Value</h3>
+                    <p class="chart-subtitle">Grafik menampilkan Top 10; tabel menampilkan Top 20 SKU (scroll untuk baris 11 sampai 20)</p>
+                  </div>
+                </div>
+                <div id="chart-s2-val" class="chart-box chart-box--compact" data-chart-id="chart-s2-val"></div>
+                <div id="s2-table-val-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Rank</th>
+                        <th>SKU</th>
+                        <th>Brand</th>
+                        <th class="num">Qty</th>
+                        <th class="num">Value (IDR)</th>
+                        <th class="num">Share %</th>
+                      </tr>
+                    </thead>
+                    <tbody id="s2-tbody-val"></tbody>
+                  </table>
+                </div>
+                <div id="empty-s2-val" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada SKU DEVICE</p>
+                  <p class="empty-state-desc">Filter saat ini tidak memiliki penjualan DEVICE dengan SKU valid.</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="export-footer">
+              <span class="export-footer-updated">-</span>
+              <span class="export-footer-exported">-</span>
+            </div>
+          </section>
+
+          <!-- ================================================================
+               SECTION 3: STOCK TREEMAP (SKU 2, QTY) & SKU 2 RUNRATE + 30D SPARKLINES
+               ================================================================ -->
+          <section id="section-stock" class="dash-section reveal-section" data-export-section aria-labelledby="s3-heading">
+            <div class="export-banner">
+              <h2 class="export-banner-title">3. Stock</h2>
+              <span class="export-banner-filters">-</span>
+            </div>
+
+            <header class="section-header">
+              <div class="section-heading-group">
+                <span class="section-kicker">SECTION 3</span>
+                <h2 id="s3-heading" class="section-title">Stock</h2>
+                <p class="section-desc">Komposisi stock QTY per SKU 2, tren harian 30 hari terakhir, serta estimasi ketahanan hari (runrate) dengan pencarian live.</p>
+              </div>
+              <div class="section-controls-wrap no-export">
+                <div class="section-mobile-bar">
+                  <button type="button" class="btn btn--secondary section-filter-toggle" data-filter-toggle="s3-controls" aria-expanded="false" aria-controls="s3-controls">
+                    <span class="filter-toggle-text">Filter</span>
+                  </button>
+                  <button type="button" class="btn btn--export" onclick="document.getElementById('export-s3-btn').click()">Export PNG</button>
+                </div>
+                <div id="s3-controls" class="section-controls">
+                  <div class="filter-field">
+                    <label for="s3-brand" class="filter-label">Brand</label>
+                    <select id="s3-brand" class="select filter-select-brand"></select>
+                  </div>
+                  <button type="button" id="export-s3-btn" class="btn btn--export">Export PNG</button>
+                </div>
+              </div>
+            </header>
+
+            <!-- Summary KPIs -->
+            <div class="kpi-grid kpi-grid--4" style="margin-bottom:16px;">
+              <div class="kpi-card kpi-card--featured">
+                <div class="kpi-head">
+                  <span class="kpi-label">Total Stock (QTY)</span>
+                  <span class="kpi-dot kpi-dot--amber" aria-hidden="true"></span>
+                </div>
+                <div id="s3-kpi-units" class="kpi-value tabular-nums">0 unit</div>
+                <span class="kpi-sub">Total unit DEVICE di gudang terpilih</span>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span class="kpi-label">Estimasi Valuasi Stock</span>
+                  <span class="kpi-dot kpi-dot--emerald" aria-hidden="true"></span>
+                </div>
+                <div id="s3-kpi-val" class="kpi-value tabular-nums">Rp 0</div>
+                <span class="kpi-sub">Rata-rata Net per unit Sales historis</span>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span class="kpi-label">Model Aktif (SKU 2)</span>
+                  <span class="kpi-dot kpi-dot--cyan" aria-hidden="true"></span>
+                </div>
+                <div id="s3-kpi-sku2" class="kpi-value tabular-nums">0 SKU 2</div>
+                <span class="kpi-sub">Model SKU 2 tersedia di Stock</span>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span class="kpi-label">Target Device Coverage</span>
+                  <span class="kpi-dot kpi-dot--violet" aria-hidden="true"></span>
+                </div>
+                <div id="s3-kpi-cov" class="kpi-value tabular-nums">-</div>
+                <span id="s3-kpi-cov-sub" class="kpi-sub tabular-nums">Target periode terpilih</span>
+              </div>
+            </div>
+
+            <!-- Item 3 / Item 7: Stock Treemap by SKU 2 (QTY) -->
+            <article class="chart-card">
+              <div class="chart-card-head">
+                <div>
+                  <h3 class="chart-title">Treemap Stock SKU 2 (Unit QTY)</h3>
+                  <p class="chart-subtitle">Dikelompokkan per Brand dan SKU 2 berdasarkan Available Quantity (klik brand untuk zoom in)</p>
+                </div>
+                <span id="s3-treemap-chip" class="pill-chip pill-chip--amber tabular-nums">-</span>
+              </div>
+              <div id="chart-s3-treemap" class="chart-box chart-box--treemap" data-chart-id="chart-s3-treemap"></div>
+              <div id="empty-s3-treemap" class="empty-state" hidden>
+                <p class="empty-state-title">Stock tidak ditemukan</p>
+                <p class="empty-state-desc">Tidak ada stok DEVICE untuk kombinasi Brand dan Toko terpilih.</p>
+              </div>
+              <div id="s3-unpriced-footnote" class="unpriced-footnote tabular-nums">-</div>
+            </article>
+
+            <!-- Item 8: 4 Searchable SKU 2 Runrate Panels + 30-Day Sparklines -->
+            <div class="runrate-header-bar">
+              <h3 class="runrate-title">Stock Runrate per Kategori (Basis SKU 2 &amp; QTY)</h3>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <span id="s3-sparkline-window" class="runrate-meta tabular-nums">-</span>
+                <span id="s3-runrate-window" class="runrate-meta tabular-nums">-</span>
+              </div>
+            </div>
+
+            <div class="two-col-grid">
+              <!-- HP -->
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h4 class="chart-title">HP</h4>
+                    <p class="chart-subtitle">Top SKU 2 HP (ketik untuk cari seluruh model HP)</p>
+                  </div>
+                  <span id="s3-count-HP" class="pill-chip tabular-nums">-</span>
+                </div>
+                <div class="panel-search-row no-export">
+                  <label for="s3-search-HP" class="sr-only">Cari SKU 2 HP</label>
+                  <div class="panel-search-wrap">
+                    <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="s3-search-HP" class="input panel-search-input" placeholder="Cari SKU 2 HP...">
+                    <button type="button" id="s3-clear-HP" class="panel-search-clear" aria-label="Hapus pencarian HP" hidden>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div id="s3-table-wrap-HP" class="data-table-wrap data-table-wrap--scroll10">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>SKU 2</th>
+                        <th>Brand</th>
+                        <th class="spark-col">Tren 30 Hr</th>
+                        <th class="num">Stock</th>
+                        <th class="num">Avg/Hari</th>
+                        <th class="num">Days Left</th>
+                      </tr>
+                    </thead>
+                    <tbody id="s3-tbody-HP"></tbody>
+                  </table>
+                </div>
+                <div id="s3-empty-HP" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada data HP</p>
+                  <p class="empty-state-desc">Tidak ditemukan data HP yang cocok.</p>
+                </div>
+              </article>
+
+              <!-- TABLET -->
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h4 class="chart-title">TABLET</h4>
+                    <p class="chart-subtitle">Top SKU 2 TABLET (ketik untuk cari seluruh model TABLET)</p>
+                  </div>
+                  <span id="s3-count-TABLET" class="pill-chip tabular-nums">-</span>
+                </div>
+                <div class="panel-search-row no-export">
+                  <label for="s3-search-TABLET" class="sr-only">Cari SKU 2 TABLET</label>
+                  <div class="panel-search-wrap">
+                    <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="s3-search-TABLET" class="input panel-search-input" placeholder="Cari SKU 2 TABLET...">
+                    <button type="button" id="s3-clear-TABLET" class="panel-search-clear" aria-label="Hapus pencarian TABLET" hidden>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div id="s3-table-wrap-TABLET" class="data-table-wrap data-table-wrap--scroll10">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>SKU 2</th>
+                        <th>Brand</th>
+                        <th class="spark-col">Tren 30 Hr</th>
+                        <th class="num">Stock</th>
+                        <th class="num">Avg/Hari</th>
+                        <th class="num">Days Left</th>
+                      </tr>
+                    </thead>
+                    <tbody id="s3-tbody-TABLET"></tbody>
+                  </table>
+                </div>
+                <div id="s3-empty-TABLET" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada data TABLET</p>
+                  <p class="empty-state-desc">Tidak ditemukan data TABLET yang cocok.</p>
+                </div>
+              </article>
+
+              <!-- WEARABLE -->
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h4 class="chart-title">WEARABLE</h4>
+                    <p class="chart-subtitle">Top SKU 2 WEARABLE (ketik untuk cari seluruh model WEARABLE)</p>
+                  </div>
+                  <span id="s3-count-WEARABLE" class="pill-chip tabular-nums">-</span>
+                </div>
+                <div class="panel-search-row no-export">
+                  <label for="s3-search-WEARABLE" class="sr-only">Cari SKU 2 WEARABLE</label>
+                  <div class="panel-search-wrap">
+                    <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="s3-search-WEARABLE" class="input panel-search-input" placeholder="Cari SKU 2 WEARABLE...">
+                    <button type="button" id="s3-clear-WEARABLE" class="panel-search-clear" aria-label="Hapus pencarian WEARABLE" hidden>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div id="s3-table-wrap-WEARABLE" class="data-table-wrap data-table-wrap--scroll10">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>SKU 2</th>
+                        <th>Brand</th>
+                        <th class="spark-col">Tren 30 Hr</th>
+                        <th class="num">Stock</th>
+                        <th class="num">Avg/Hari</th>
+                        <th class="num">Days Left</th>
+                      </tr>
+                    </thead>
+                    <tbody id="s3-tbody-WEARABLE"></tbody>
+                  </table>
+                </div>
+                <div id="s3-empty-WEARABLE" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada data WEARABLE</p>
+                  <p class="empty-state-desc">Tidak ditemukan data WEARABLE yang cocok.</p>
+                </div>
+              </article>
+
+              <!-- LAPTOP -->
+              <article class="chart-card">
+                <div class="chart-card-head">
+                  <div>
+                    <h4 class="chart-title">LAPTOP</h4>
+                    <p class="chart-subtitle">Top SKU 2 LAPTOP (ketik untuk cari seluruh model LAPTOP)</p>
+                  </div>
+                  <span id="s3-count-LAPTOP" class="pill-chip tabular-nums">-</span>
+                </div>
+                <div class="panel-search-row no-export">
+                  <label for="s3-search-LAPTOP" class="sr-only">Cari SKU 2 LAPTOP</label>
+                  <div class="panel-search-wrap">
+                    <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="s3-search-LAPTOP" class="input panel-search-input" placeholder="Cari SKU 2 LAPTOP...">
+                    <button type="button" id="s3-clear-LAPTOP" class="panel-search-clear" aria-label="Hapus pencarian LAPTOP" hidden>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div id="s3-table-wrap-LAPTOP" class="data-table-wrap data-table-wrap--scroll10">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>SKU 2</th>
+                        <th>Brand</th>
+                        <th class="spark-col">Tren 30 Hr</th>
+                        <th class="num">Stock</th>
+                        <th class="num">Avg/Hari</th>
+                        <th class="num">Days Left</th>
+                      </tr>
+                    </thead>
+                    <tbody id="s3-tbody-LAPTOP"></tbody>
+                  </table>
+                </div>
+                <div id="s3-empty-LAPTOP" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada data LAPTOP</p>
+                  <p class="empty-state-desc">Tidak ditemukan data LAPTOP yang cocok.</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="export-footer">
+              <span class="export-footer-updated">-</span>
+              <span class="export-footer-exported">-</span>
+            </div>
+          </section>
+
+          <!-- ================================================================
+               SECTION 4: FRONTLINER (PERFORMA SALESMAN PER SKU 2)
+               ================================================================ -->
+          <section id="section-salesman" class="dash-section reveal-section" data-export-section aria-labelledby="s4-heading">
+            <div class="export-banner">
+              <h2 class="export-banner-title">4. Frontliner</h2>
+              <span class="export-banner-filters">-</span>
+            </div>
+
+            <header class="section-header">
+              <div class="section-heading-group">
+                <span class="section-kicker">SECTION 4</span>
+                <h2 id="s4-heading" class="section-title">Frontliner</h2>
+                <p id="s4-summary-meta" class="section-desc tabular-nums">Performa Salesman per SKU 2 (Tahun, Bulan, dan Toko mengikuti Filter Global). Klik header kolom untuk urutkan naik/turun.</p>
+              </div>
+              <div class="section-controls-wrap no-export">
+                <div class="section-mobile-bar">
+                  <button type="button" class="btn btn--secondary section-filter-toggle" data-filter-toggle="s4-controls" aria-expanded="false" aria-controls="s4-controls">
+                    <span class="filter-toggle-text">Filter</span>
+                  </button>
+                  <button type="button" class="btn btn--export" onclick="document.getElementById('export-s4-btn').click()">Export PNG</button>
+                </div>
+                <div id="s4-controls" class="section-controls">
+                  <div class="filter-field">
+                    <label for="s4-cat3" class="filter-label">Category 3</label>
+                    <select id="s4-cat3" class="select">
+                      <option value="ALL">All Category 3</option>
+                      <option value="DEVICE">DEVICE</option>
+                      <option value="ACC">ACC</option>
+                      <option value="VAS">VAS</option>
+                      <option value="#N/A">#N/A</option>
+                    </select>
+                  </div>
+                  <div class="filter-field">
+                    <label for="s4-brand" class="filter-label">Brand</label>
+                    <select id="s4-brand" class="select filter-select-brand"></select>
+                  </div>
+                  <button type="button" id="export-s4-btn" class="btn btn--export">Export PNG</button>
+                </div>
+              </div>
+            </header>
+
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <div>
+                  <h3 class="chart-title">Performa Salesman per SKU 2</h3>
+                  <p class="chart-subtitle">Kontribusi % dihitung terhadap total Net pada tabel terfilter saat ini</p>
+                </div>
+                <span id="s4-search-count" class="pill-chip tabular-nums" hidden>-</span>
+              </div>
+              <div class="panel-search-row no-export">
+                <label for="s4-search" class="sr-only">Cari Salesman atau SKU 2</label>
+                <div class="panel-search-wrap">
+                  <svg class="panel-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input type="search" id="s4-search" class="input panel-search-input" placeholder="Cari nama salesman atau SKU 2...">
+                  <button type="button" id="s4-search-clear" class="panel-search-clear" aria-label="Hapus pencarian salesman atau SKU 2" hidden>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div id="s4-table-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                <table id="s4-table" class="data-table">
+                  <thead>
+                    <tr>
+                      <th data-s4-sort="salesman" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Salesman</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-sort="year" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Year</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-sort="month" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Month</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-sort="sku2" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>SKU 2</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-sort="qty" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Qty</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-sort="net" aria-sort="descending">
+                        <button type="button" class="th-sort-btn is-sorted" data-dir="desc"><span>Net (IDR)</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-sort="contributionPct" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Contribution</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody id="s4-tbody"></tbody>
+                </table>
+              </div>
+
+              <div id="s4-empty" class="empty-state" hidden>
+                <p class="empty-state-title">Data Frontliner tidak ditemukan</p>
+                <p class="empty-state-desc">Kombinasi filter Global (Tahun, Bulan, Toko) dan Category 3 / Brand tidak menghasilkan transaksi.</p>
+              </div>
+
+              <div class="table-foot-meta">
+                <span id="s4-row-status" class="tabular-nums">-</span>
+                <span id="s4-store-scope">Cakupan toko: All Stores</span>
+              </div>
+            </div>
+
+            <!-- Achievement by Salesman (Poin 8) -->
+            <article class="chart-card" style="margin-top:16px;">
+              <div class="chart-card-head">
+                <div>
+                  <h3 class="chart-title">Achievement by Salesman</h3>
+                  <p class="chart-subtitle">Target = Total Target toko dibagi jumlah salesman aktif pada bulan tersebut (mengikuti Filter Global: Tahun, Bulan, Toko)</p>
+                </div>
+                <div id="s4-ach-summary-pills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+              </div>
+              <div id="s4-ach-table-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                <table id="s4-ach-table" class="data-table">
+                  <thead>
+                    <tr>
+                      <th data-s4-ach-sort="rank" aria-sort="ascending">
+                        <button type="button" class="th-sort-btn is-sorted" data-dir="asc"><span>Ranking</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-ach-sort="storeName" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Store Name</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-ach-sort="salesman" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Nama Salesman</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-ach-sort="target" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Target</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-ach-sort="actual" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Actual (Net Total)</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-ach-sort="achPct" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Achievement</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody id="s4-ach-tbody"></tbody>
+                </table>
+              </div>
+
+              <div id="s4-ach-empty" class="empty-state" hidden>
+                <p class="empty-state-title">Data Achievement Salesman tidak tersedia</p>
+                <p class="empty-state-desc">Tidak ada transaksi salesman yang cocok pada periode dan toko terpilih.</p>
+              </div>
+
+              <div class="table-foot-meta">
+                <span id="s4-ach-row-status" class="tabular-nums">-</span>
+                <span id="s4-ach-note" class="tabular-nums">-</span>
+              </div>
+            </article>
+
+            <div class="export-footer">
+              <span class="export-footer-updated">-</span>
+              <span class="export-footer-exported">-</span>
+            </div>
+          </section>
+
+          <!-- ================================================================
+               SECTION 5: PAYMENT METHODS, BANK CONTRIBUTION & SKU 2 ORDER AMOUNT
+               ================================================================ -->
+          <section id="section-payment" class="dash-section reveal-section" data-export-section aria-labelledby="s5-heading">
+            <div class="export-banner">
+              <h2 class="export-banner-title">5. Payment</h2>
+              <span class="export-banner-filters">-</span>
+            </div>
+
+            <header class="section-header">
+              <div class="section-heading-group">
+                <span class="section-kicker">SECTION 5</span>
+                <h2 id="s5-heading" class="section-title">Payment</h2>
+                <p class="section-desc">Total Amount pembayaran per bulan terpilih, porsi kontribusi Nama Bank, serta Top 10 SKU 2 DEVICE by Order Payment Amount.</p>
+              </div>
+              <div class="section-controls-wrap no-export">
+                <div class="section-mobile-bar">
+                  <button type="button" class="btn btn--secondary section-filter-toggle" data-filter-toggle="s5-controls" aria-expanded="false" aria-controls="s5-controls">
+                    <span class="filter-toggle-text">Filter</span>
+                  </button>
+                  <button type="button" class="btn btn--export" onclick="document.getElementById('export-s5-btn').click()">Export PNG</button>
+                </div>
+                <div id="s5-controls" class="section-controls">
+                  <div class="filter-field">
+                    <label for="s5-jenis" class="filter-label">Jenis</label>
+                    <select id="s5-jenis" class="select"></select>
+                  </div>
+                  <div class="filter-field">
+                    <label for="s5-bank" class="filter-label">Nama Bank</label>
+                    <select id="s5-bank" class="select"></select>
+                  </div>
+                  <button type="button" id="export-s5-btn" class="btn btn--export">Export PNG</button>
+                </div>
+              </div>
+            </header>
+
+            <!-- Empty state when older master Excel lacks Payment sheet -->
+            <div id="s5-no-sheet" class="empty-state" hidden>
+              <p class="empty-state-title">Sheet Payment tidak tersedia pada file ini</p>
+              <p class="empty-state-desc">File yang Anda upload menggunakan format lama tanpa sheet Payment. Gunakan tombol Replace Data dengan workbook versi v2 untuk menampilkan analitik Payment.</p>
+            </div>
+
+            <div id="s5-body">
+              <div class="kpi-grid kpi-grid--3" style="margin-bottom:16px;">
+                <div class="kpi-card kpi-card--featured">
+                  <div class="kpi-head">
+                    <span class="kpi-label">Total Payment Amount</span>
+                    <span class="kpi-dot kpi-dot--amber" aria-hidden="true"></span>
+                  </div>
+                  <div id="s5-kpi-amount" class="kpi-value tabular-nums">Rp 0</div>
+                  <span class="kpi-sub">Total nominal pembayaran sesuai filter</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-head">
+                    <span class="kpi-label">Jumlah Baris Pembayaran</span>
+                    <span class="kpi-dot kpi-dot--cyan" aria-hidden="true"></span>
+                  </div>
+                  <div id="s5-kpi-tx" class="kpi-value tabular-nums">0 transaksi</div>
+                  <span class="kpi-sub">Akumulasi baris sheet Payment</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-head">
+                    <span class="kpi-label">Bank Kontributor Terbesar</span>
+                    <span class="kpi-dot kpi-dot--emerald" aria-hidden="true"></span>
+                  </div>
+                  <div id="s5-kpi-top-bank" class="kpi-value">-</div>
+                  <span id="s5-kpi-top-bank-sub" class="kpi-sub tabular-nums">-</span>
+                </div>
+              </div>
+
+              <div class="two-col-grid">
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Total Amount per Bulan</h3>
+                      <p class="chart-subtitle">Diagram kolom vertikal: Sumbu X = bulan terpilih, Sumbu Y = Amount (IDR)</p>
+                    </div>
+                  </div>
+                  <div id="chart-s5-monthly" class="chart-box chart-box--tall" data-chart-id="chart-s5-monthly"></div>
+                  <div id="empty-s5-monthly" class="empty-state" hidden>
+                    <p class="empty-state-title">Belum ada transaksi Payment</p>
+                    <p class="empty-state-desc">Filter Global, Jenis, dan Nama Bank tidak menghasilkan data.</p>
+                  </div>
+                </article>
+
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Treemap Kontribusi Nama Bank</h3>
+                      <p class="chart-subtitle">Porsi Amount (%) masing-masing Nama Bank pada filter aktif</p>
+                    </div>
+                  </div>
+                  <div id="chart-s5-bank" class="chart-box chart-box--tall" data-chart-id="chart-s5-bank"></div>
+                  <div id="empty-s5-bank" class="empty-state" hidden>
+                    <p class="empty-state-title">Kontribusi Bank kosong</p>
+                    <p class="empty-state-desc">Tidak ada nominal Amount positif pada kombinasi filter ini.</p>
+                  </div>
+                </article>
+              </div>
+
+              <!-- Item 13: Top 10 SKU 2 by Order Payment Amount (DEVICE join via No Pesanan) -->
+              <article class="chart-card" style="margin-top:16px;">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 class="chart-title">Top 10 SKU 2 by Order Payment Amount (DEVICE)</h3>
+                    <p class="chart-subtitle">Join No Pesanan Sales (DEVICE) &times; sheet Payment, atribusi proporsional Net untuk order multi-baris</p>
+                  </div>
+                  <span id="s5-sku2-match-badge" class="pill-chip pill-chip--amber tabular-nums">-</span>
+                </div>
+                <div id="chart-s5-sku2" class="chart-box chart-box--tall" data-chart-id="chart-s5-sku2"></div>
+                <div id="empty-s5-sku2" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada atribusi Payment SKU 2</p>
+                  <p class="empty-state-desc">Tidak terdapat order DEVICE yang cocok dengan Payment pada filter aktif ini.</p>
+                </div>
+                <div id="s5-sku2-footnote" class="unpriced-footnote tabular-nums">Metode: agregasi Payment Amount per No Pesanan (baris Sales tanpa kecocokan Payment dikecualikan).</div>
+              </article>
+            </div>
+
+            <div class="export-footer">
+              <span class="export-footer-updated">-</span>
+              <span class="export-footer-exported">-</span>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="app-footer">
+        <span>SPV Sales &amp; Stock Dashboard (Offline Static Edition v2)</span>
+        <span>Seluruh kalkulasi dijalankan lokal di browser tanpa koneksi eksternal.</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Vendored offline libraries (no CDN, ECharts-GL removed) -->
+  <script defer src="./vendor/xlsx.full.min.js"></script>
+  <script defer src="./vendor/echarts.min.js"></script>
+  <script defer src="./vendor/html2canvas.min.js"></script>
+
+  <!-- Application scripts -->
+  <script defer src="./js/config.js"></script>
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/month-picker.js"></script>
+  <script defer src="./js/parser-worker.js"></script>
+  <script defer src="./js/data-engine.js"></script>
+  <script defer src="./js/motion.js"></script>
+  <script defer src="./js/exporter.js"></script>
+  <script defer src="./js/section1.js"></script>
+  <script defer src="./js/section2.js"></script>
+  <script defer src="./js/section3.js"></script>
+  <script defer src="./js/section4.js"></script>
+  <script defer src="./js/section5.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>
