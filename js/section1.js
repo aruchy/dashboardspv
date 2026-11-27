@@ -22,6 +22,8 @@
 
   var currentDataset = null;
   var lastSectionData = null;
+  var heatmapMeasureCtx = null;
+  var lastHeatmapBox = { w: 0, h: 0 };
 
   function compactNoRp(val) {
     return SPVDash.Config.formatCompactIDR(val).replace(/^(-?)Rp\s*/, '$1');
@@ -1184,7 +1186,40 @@
     return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
   }
 
-  // Static Brand Sales Heatmap (all stores alphabetical x 12 months Jan-Dec + Total & Average both ways)
+  function measureHeatmapYLabelWidth(labels) {
+    var list = Array.isArray(labels) ? labels : [];
+    if (!heatmapMeasureCtx && typeof document !== 'undefined' && document.createElement) {
+      try {
+        var cvs = document.createElement('canvas');
+        if (cvs && typeof cvs.getContext === 'function') {
+          heatmapMeasureCtx = cvs.getContext('2d');
+        }
+      } catch (e) {}
+    }
+    var maxW = 0;
+    if (heatmapMeasureCtx && typeof heatmapMeasureCtx.measureText === 'function') {
+      heatmapMeasureCtx.font = '700 10.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      for (var i = 0; i < list.length; i++) {
+        var w = heatmapMeasureCtx.measureText(String(list[i] || '')).width;
+        if (w > maxW) maxW = w;
+      }
+    } else {
+      for (var j = 0; j < list.length; j++) {
+        var est = String(list[j] || '').length * 7.2;
+        if (est > maxW) maxW = est;
+      }
+    }
+    return Math.ceil(maxW * 1.06) + 18;
+  }
+
+  function formatHeatmapMomBadge(momPct) {
+    if (!Number.isFinite(momPct) || momPct === 0) return '';
+    var abs = Math.abs(momPct);
+    var numStr = abs < 0.5 ? abs.toFixed(1).replace('.', ',') : String(Math.round(abs));
+    return (momPct > 0 ? '▲' : '▼') + numStr + '%';
+  }
+
+  // Static Brand Sales Heatmap (all stores alphabetical x 12 months Jan-Dec + separated Total & Average both ways + MoM badges)
   function renderBrandHeatmapChart(heatmap) {
     var cfg = SPVDash.Config;
     var th = cfg.getChartTheme();
@@ -1212,27 +1247,64 @@
     emptyEl.hidden = true;
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-heatmap');
 
-    // Reverse stores so alphabetical order reads top-to-bottom on ECharts Y axis (rows 0..1 reserved for Avg & Total)
+    // Reverse stores so alphabetical order reads top-to-bottom on ECharts Y axis
     var revStores = heatmap.stores.slice().reverse();
     var storeCount = revStores.length;
     var monthCount = heatmap.months.length;
-    var totalCols = monthCount + 2; // 12 months + Total + Rata-rata
-    var totalRows = storeCount + 2; // Rata-rata + Total + storeCount
+    var storeLabels = revStores.map(function (s) { return shortStoreName(s.name); });
+    var monthLabels = heatmap.months.map(function (m) { return m.label; });
+
+    var domW = dom.clientWidth || 960;
+    var domH = dom.clientHeight || 545;
+    lastHeatmapBox.w = domW;
+    lastHeatmapBox.h = domH;
+
+    var measuredLeft = measureHeatmapYLabelWidth(storeLabels.concat(['Total', 'Rata-rata']));
+    var leftPad = domW >= 720
+      ? Math.max(110, Math.min(240, Math.min(measuredLeft, Math.round(domW * 0.28))))
+      : Math.max(84, Math.min(measuredLeft, Math.round(domW * 0.34)));
+    var rightPad = 12;
+    var topPad = 10;
+    var bottomPad = 28;
+    var usableW = Math.max(200, domW - leftPad - rightPad);
+    var usableH = Math.max(200, domH - topPad - bottomPad);
+    var gapX = Math.max(14, Math.min(26, Math.round(usableW * 0.026)));
+    var gapY = Math.max(14, Math.min(22, Math.round(usableH * 0.042)));
+    var cellW = (usableW - gapX) / Math.max(1, monthCount + 2);
+    var cellH = (usableH - gapY) / Math.max(1, storeCount + 2);
+
+    function pctX(px) { return ((px / domW) * 100).toFixed(4) + '%'; }
+    function pctY(px) { return ((px / domH) * 100).toFixed(4) + '%'; }
+
+    var mainW = cellW * monthCount;
+    var sumW = cellW * 2;
+    var mainH = cellH * storeCount;
+    var sumH = cellH * 2;
+    var rightLeft = leftPad + mainW + gapX;
+    var bottomTop = topPad + mainH + gapY;
+
+    var showMomBadges = cellW >= 38 && cellH >= 28;
+    var cellFontSize = Math.max(8.5, Math.min(13, Math.round(Math.min(cellH * (showMomBadges ? 0.30 : 0.38), cellW * 0.18))));
+    var momFontSize = Math.max(7.5, Math.min(9.5, Number((Math.min(cellH * 0.21, cellW * 0.135)).toFixed(1))));
+    var mainLabelOffset = showMomBadges ? [0, Math.round(cellH * 0.13)] : [0, 0];
+    var maxStoreChars = Math.max(10, Math.floor((leftPad - 18) / 6.3));
 
     // Scale domain is strictly bounded to regular cells so Totals/Averages never distort the heatmap colors
     var maxV = heatmap.maxVal > 0 ? heatmap.maxVal : 1;
-    var plotW = Math.max(240, (dom.clientWidth || 960) - 210);
-    var plotH = Math.max(240, (dom.clientHeight || 485) - 52);
-    var cellW = plotW / Math.max(1, totalCols);
-    var cellH = plotH / Math.max(1, totalRows);
-    var cellFontSize = Math.max(8.5, Math.min(13.5, Math.round(Math.min(cellH * 0.40, cellW * 0.18))));
-
     var neonStops = th.heatmapNeonScale || ['#FF2A6D', '#FF7B00', '#FFE600', '#39FF14', '#00F5C4'];
     var dimLabelColor = th.isDark ? 'rgba(203, 213, 225, 0.34)' : 'rgba(51, 65, 85, 0.34)';
     var dimZeroLabelColor = th.isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(100, 116, 139, 0.28)';
 
-    var dataPoints = heatmap.cells.map(function (c) {
-      var yRev = (storeCount - 1 - c.yIdx) + 2;
+    var cellLookup = Object.create(null);
+    for (var cli = 0; cli < heatmap.cells.length; cli++) {
+      var cl = heatmap.cells[cli];
+      cellLookup[cl.yIdx + '|' + cl.xIdx] = cl;
+    }
+    var monthSums = heatmap.monthSummaries || [];
+    var momBadgePoints = [];
+
+    var mainDataPoints = heatmap.cells.map(function (c) {
+      var yRev = storeCount - 1 - c.yIdx;
       var ratio = c.value > 0 ? Math.max(0, Math.min(1, c.value / maxV)) : 0;
       var neon = c.value > 0 ? interpolateNeonColor(ratio, neonStops) : null;
       var cellStyle;
@@ -1286,6 +1358,64 @@
         }
       }
 
+      var isJan = (c.month === 1) || (c.xIdx === 0) || (heatmap.months[c.xIdx] && heatmap.months[c.xIdx].month === 1);
+      var mSumForCell = monthSums[c.xIdx];
+      var monthHasData = mSumForCell ? mSumForCell.hasData !== false : true;
+      var prevCell = !isJan ? cellLookup[c.yIdx + '|' + (c.xIdx - 1)] : null;
+      var prevVal = prevCell ? prevCell.value : 0;
+      var momPct = null;
+      var momText = '';
+      var prevMonthLabel = '';
+
+      if (!isJan && monthHasData && Number.isFinite(prevVal) && prevVal > 0) {
+        var rawMom = ((c.value - prevVal) / prevVal) * 100;
+        if (Number.isFinite(rawMom) && rawMom !== 0) {
+          momPct = rawMom;
+          momText = formatHeatmapMomBadge(rawMom);
+          prevMonthLabel = heatmap.months[c.xIdx - 1] ? heatmap.months[c.xIdx - 1].label : '';
+        }
+      }
+
+      if (showMomBadges && momText) {
+        var isPos = momPct > 0;
+        var badgeBg = 'transparent';
+        var badgePad = 0;
+        var badgeRadius = 0;
+        var badgeColor;
+        if (c.isActive) {
+          if (c.value > 0) {
+            badgeBg = th.isDark ? 'rgba(6, 14, 28, 0.84)' : 'rgba(15, 23, 42, 0.84)';
+            badgePad = [1, 3];
+            badgeRadius = 3;
+            badgeColor = isPos ? '#4ADE80' : '#FF6B81';
+          } else {
+            badgeColor = isPos
+              ? (th.isDark ? '#4ADE80' : '#16A34A')
+              : (th.isDark ? '#FB7185' : '#DC2626');
+          }
+        } else {
+          badgeColor = isPos
+            ? (th.isDark ? 'rgba(74, 222, 128, 0.44)' : 'rgba(21, 128, 61, 0.46)')
+            : (th.isDark ? 'rgba(251, 113, 133, 0.44)' : 'rgba(220, 38, 38, 0.44)');
+        }
+        momBadgePoints.push({
+          value: [c.xIdx, yRev, momPct],
+          momText: momText,
+          itemStyle: {
+            color: 'transparent',
+            borderWidth: 0,
+            shadowBlur: 0
+          },
+          label: {
+            color: badgeColor,
+            backgroundColor: badgeBg,
+            borderRadius: badgeRadius,
+            padding: badgePad,
+            fontWeight: c.isActive ? 800 : 600
+          }
+        });
+      }
+
       return {
         cellType: 'data',
         value: [c.xIdx, yRev, c.value],
@@ -1293,12 +1423,16 @@
         storeName: c.storeName,
         isActive: c.isActive,
         monthLabel: heatmap.months[c.xIdx] ? heatmap.months[c.xIdx].fullLabel : '',
+        momPct: momPct,
+        momText: momText,
+        prevMonthLabel: prevMonthLabel,
         itemStyle: cellStyle,
         label: {
           color: lblColor,
           fontWeight: lblWeight,
           textShadowBlur: lblShadowBlur,
-          textShadowColor: lblShadowColor
+          textShadowColor: lblShadowColor,
+          offset: mainLabelOffset
         }
       };
     });
@@ -1344,12 +1478,13 @@
       };
     }
 
-    // Extra columns on the right: Total & Average per store across active months in the year
+    // Extra columns on the right (grid 1): Total (x=0) & Average (x=1) per store across active months in the year
+    var rightSummaryPoints = [];
     var storeSums = heatmap.storeSummaries || [];
     for (var ssi = 0; ssi < storeSums.length; ssi++) {
       var sSum = storeSums[ssi];
-      var yRow = (storeCount - 1 - ssi) + 2;
-      dataPoints.push(makeSummaryCell(monthCount, yRow, sSum.totalNet, {
+      var yRow = storeCount - 1 - ssi;
+      rightSummaryPoints.push(makeSummaryCell(0, yRow, sSum.totalNet, {
         cellType: 'rowTotal',
         kind: 'total',
         qty: sSum.totalQty,
@@ -1357,7 +1492,7 @@
         basisText: 'Total ' + grand.yearDataMonthCount + ' bulan aktif tahun ' + heatmap.year,
         isActive: sSum.isActive
       }));
-      dataPoints.push(makeSummaryCell(monthCount + 1, yRow, sSum.avgNet, {
+      rightSummaryPoints.push(makeSummaryCell(1, yRow, sSum.avgNet, {
         cellType: 'rowAvg',
         kind: 'avg',
         storeName: sSum.storeName,
@@ -1366,11 +1501,11 @@
       }));
     }
 
-    // Extra rows at the bottom: Total (y=1) & Average (y=0) per month across stores
-    var monthSums = heatmap.monthSummaries || [];
+    // Extra rows at the bottom (grid 2): Total (y=1) & Average (y=0) per month across stores
+    var bottomSummaryPoints = [];
     for (var msi = 0; msi < monthSums.length; msi++) {
       var mSum = monthSums[msi];
-      dataPoints.push(makeSummaryCell(msi, 1, mSum.totalNet, {
+      bottomSummaryPoints.push(makeSummaryCell(msi, 1, mSum.totalNet, {
         cellType: 'colTotal',
         kind: 'total',
         qty: mSum.totalQty,
@@ -1379,7 +1514,7 @@
         basisText: 'Total ' + storeCount + ' toko (' + mSum.activeStoreCount + ' toko aktif)',
         isActive: mSum.isActive
       }));
-      dataPoints.push(makeSummaryCell(msi, 0, mSum.avgNet, {
+      bottomSummaryPoints.push(makeSummaryCell(msi, 0, mSum.avgNet, {
         cellType: 'colAvg',
         kind: 'avg',
         monthLabel: mSum.fullLabel,
@@ -1389,43 +1524,71 @@
       }));
     }
 
-    // 2x2 Grand Summary cells in bottom-right corner
-    dataPoints.push(makeSummaryCell(monthCount, 1, grand.totalNet, {
-      cellType: 'grandTotal',
-      kind: 'grand',
-      qty: grand.totalQty,
-      monthLabel: 'Tahun ' + heatmap.year,
-      basisText: 'Total seluruh toko & bulan (' + storeCount + ' toko x ' + grand.yearDataMonthCount + ' bulan)',
-      isActive: true
-    }));
-    dataPoints.push(makeSummaryCell(monthCount + 1, 1, grand.avgPerMonth, {
-      cellType: 'grandAvgMonth',
-      kind: 'total',
-      monthLabel: 'Tahun ' + heatmap.year,
-      basisText: 'Rata-rata total bulanan (' + grand.yearDataMonthCount + ' bulan data)',
-      isActive: true
-    }));
-    dataPoints.push(makeSummaryCell(monthCount, 0, grand.avgPerStore, {
-      cellType: 'grandAvgStore',
-      kind: 'avg',
-      monthLabel: 'Tahun ' + heatmap.year,
-      basisText: 'Rata-rata total tahunan per toko (' + storeCount + ' toko)',
-      isActive: true
-    }));
-    dataPoints.push(makeSummaryCell(monthCount + 1, 0, grand.avgPerCell, {
-      cellType: 'grandAvgCell',
-      kind: 'avg',
-      monthLabel: 'Tahun ' + heatmap.year,
-      basisText: 'Rata-rata per toko per bulan (' + (storeCount * grand.yearDataMonthCount) + ' sel data)',
-      isActive: true
-    }));
+    // 2x2 Grand Summary cells in bottom-right corner (grid 3)
+    var cornerSummaryPoints = [
+      makeSummaryCell(0, 1, grand.totalNet, {
+        cellType: 'grandTotal',
+        kind: 'grand',
+        qty: grand.totalQty,
+        monthLabel: 'Tahun ' + heatmap.year,
+        basisText: 'Total seluruh toko & bulan (' + storeCount + ' toko x ' + grand.yearDataMonthCount + ' bulan)',
+        isActive: true
+      }),
+      makeSummaryCell(1, 1, grand.avgPerMonth, {
+        cellType: 'grandAvgMonth',
+        kind: 'total',
+        monthLabel: 'Tahun ' + heatmap.year,
+        basisText: 'Rata-rata total bulanan (' + grand.yearDataMonthCount + ' bulan data)',
+        isActive: true
+      }),
+      makeSummaryCell(0, 0, grand.avgPerStore, {
+        cellType: 'grandAvgStore',
+        kind: 'avg',
+        monthLabel: 'Tahun ' + heatmap.year,
+        basisText: 'Rata-rata total tahunan per toko (' + storeCount + ' toko)',
+        isActive: true
+      }),
+      makeSummaryCell(1, 0, grand.avgPerCell, {
+        cellType: 'grandAvgCell',
+        kind: 'avg',
+        monthLabel: 'Tahun ' + heatmap.year,
+        basisText: 'Rata-rata per toko per bulan (' + (storeCount * grand.yearDataMonthCount) + ' sel data)',
+        isActive: true
+      })
+    ];
 
-    var xAxisLabels = heatmap.months.map(function (m) { return m.label; }).concat(['Total', 'Rata-rata']);
-    var yAxisLabels = ['Rata-rata', 'Total'].concat(revStores.map(function (s) { return shortStoreName(s.name); }));
+    function formatCellValueLabel(p) {
+      var d = p.data || {};
+      var val = Array.isArray(p.value) ? p.value[2] : 0;
+      if ((d.cellType === 'colTotal' || d.cellType === 'colAvg') && d.hasData === false && val === 0) {
+        return '-';
+      }
+      return val === 0 ? '-' : compactNoRp(val);
+    }
+
+    var summaryLabelCfg = {
+      show: true,
+      position: 'inside',
+      fontWeight: 800,
+      fontSize: cellFontSize,
+      fontFamily: 'Plus Jakarta Sans, sans-serif',
+      formatter: formatCellValueLabel
+    };
+    var summaryEmphasisCfg = {
+      itemStyle: {
+        borderColor: th.textPrimary,
+        borderWidth: 2.2
+      }
+    };
 
     chart.setOption({
       animationDuration: 240,
-      grid: { left: 8, right: 12, top: 10, bottom: 26, containLabel: true },
+      grid: [
+        { left: pctX(leftPad), top: pctY(topPad), width: pctX(mainW), height: pctY(mainH), containLabel: false },
+        { left: pctX(rightLeft), top: pctY(topPad), width: pctX(sumW), height: pctY(mainH), containLabel: false },
+        { left: pctX(leftPad), top: pctY(bottomTop), width: pctX(mainW), height: pctY(sumH), containLabel: false },
+        { left: pctX(rightLeft), top: pctY(bottomTop), width: pctX(sumW), height: pctY(sumH), containLabel: false }
+      ],
       tooltip: {
         position: 'top',
         backgroundColor: th.tooltipBg,
@@ -1436,13 +1599,23 @@
           var val = Array.isArray(d.value) ? d.value[2] : 0;
           if (d.cellType === 'data') {
             var statusText = d.isActive ? 'Aktif dalam filter' : 'Di luar filter';
-            return [
+            var dataLines = [
               '<strong>' + cfg.escapeHtml(d.storeName || '') + '</strong>',
               cfg.escapeHtml(d.monthLabel || '') + ' · Brand: <b>' + cfg.escapeHtml(heatmap.brand) + '</b>',
               'Status: <b>' + statusText + '</b>',
               'DEVICE Net: <b>' + cfg.formatIDR(val) + '</b>',
               'DEVICE Qty: <b>' + cfg.formatNum(d.qty || 0) + ' unit</b>'
-            ].join('<br/>');
+            ];
+            if (d.momPct != null && Number.isFinite(d.momPct)) {
+              var momArrow = d.momPct > 0 ? '▲' : '▼';
+              var momColor = d.momPct > 0 ? th.accentEmerald : th.accentRose;
+              var prevLbl = d.prevMonthLabel ? 'vs ' + d.prevMonthLabel : 'MoM';
+              dataLines.push(
+                'MoM (' + cfg.escapeHtml(prevLbl) + '): <b style="color:' + momColor + ';">' +
+                momArrow + ' ' + cfg.escapeHtml(cfg.formatSignedPct(d.momPct)) + '</b>'
+              );
+            }
+            return dataLines.join('<br/>');
           }
           var titleMap = {
             rowTotal: (d.storeName || '') + ' (Total)',
@@ -1468,80 +1641,207 @@
           return lines.join('<br/>');
         }
       },
-      xAxis: {
-        type: 'category',
-        data: xAxisLabels,
-        splitLine: { show: false },
-        splitArea: { show: false },
-        axisLine: { lineStyle: { color: th.axisLine } },
-        axisTick: { show: false },
-        axisLabel: {
-          interval: 0,
-          formatter: function (val, idx) {
-            if (idx === monthCount) return '{sum|' + val + '}';
-            if (idx === monthCount + 1) return '{avg|' + val + '}';
-            var mObj = heatmap.months[idx];
-            return (mObj && mObj.isActive ? '{act|' : '{dim|') + val + '}';
-          },
-          rich: {
-            act: { color: th.heatmapActiveAxisText, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            sum: { color: th.accentBlue, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            avg: { color: th.textSecondary, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
-          }
-        }
-      },
-      yAxis: {
-        type: 'category',
-        data: yAxisLabels,
-        splitLine: { show: false },
-        splitArea: { show: false },
-        axisLine: { lineStyle: { color: th.axisLine } },
-        axisTick: { show: false },
-        axisLabel: {
-          interval: 0,
-          formatter: function (val, idx) {
-            if (idx === 1) return '{sum|' + val + '}';
-            if (idx === 0) return '{avg|' + val + '}';
-            var sObj = revStores[idx - 2];
-            return (sObj && sObj.isActive ? '{act|' : '{dim|') + val + '}';
-          },
-          rich: {
-            act: { color: th.textPrimary, fontWeight: 700, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            sum: { color: th.accentBlue, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-            avg: { color: th.textSecondary, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
-          }
-        }
-      },
-      series: [{
-        name: heatmap.brand + ' DEVICE Net',
-        type: 'heatmap',
-        data: dataPoints,
-        itemStyle: {
-          borderRadius: 6
+      xAxis: [
+        {
+          gridIndex: 0,
+          type: 'category',
+          data: monthLabels,
+          show: false,
+          splitLine: { show: false },
+          splitArea: { show: false }
         },
-        label: {
-          show: true,
-          fontWeight: 800,
-          fontSize: cellFontSize,
-          fontFamily: 'Plus Jakarta Sans, sans-serif',
-          formatter: function (p) {
-            var d = p.data || {};
-            var val = Array.isArray(p.value) ? p.value[2] : 0;
-            if ((d.cellType === 'colTotal' || d.cellType === 'colAvg') && d.hasData === false && val === 0) {
-              return '-';
+        {
+          gridIndex: 1,
+          type: 'category',
+          data: ['Total', 'Rata-rata'],
+          show: false,
+          splitLine: { show: false },
+          splitArea: { show: false }
+        },
+        {
+          gridIndex: 2,
+          type: 'category',
+          data: monthLabels,
+          splitLine: { show: false },
+          splitArea: { show: false },
+          axisLine: { lineStyle: { color: th.axisLine } },
+          axisTick: { show: false },
+          axisLabel: {
+            interval: 0,
+            formatter: function (val, idx) {
+              var mObj = heatmap.months[idx];
+              return (mObj && mObj.isActive ? '{act|' : '{dim|') + val + '}';
+            },
+            rich: {
+              act: { color: th.heatmapActiveAxisText, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
             }
-            return val === 0 ? '-' : compactNoRp(val);
           }
         },
-        emphasis: {
-          itemStyle: {
-            borderColor: th.textPrimary,
-            borderWidth: 2.2
+        {
+          gridIndex: 3,
+          type: 'category',
+          data: ['Total', 'Rata-rata'],
+          splitLine: { show: false },
+          splitArea: { show: false },
+          axisLine: { lineStyle: { color: th.axisLine } },
+          axisTick: { show: false },
+          axisLabel: {
+            interval: 0,
+            formatter: function (val, idx) {
+              return (idx === 0 ? '{sum|' : '{avg|') + val + '}';
+            },
+            rich: {
+              sum: { color: th.accentBlue, fontWeight: 800, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              avg: { color: th.textSecondary, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
           }
         }
-      }]
+      ],
+      yAxis: [
+        {
+          gridIndex: 0,
+          type: 'category',
+          data: storeLabels,
+          splitLine: { show: false },
+          splitArea: { show: false },
+          axisLine: { lineStyle: { color: th.axisLine } },
+          axisTick: { show: false },
+          axisLabel: {
+            interval: 0,
+            margin: 8,
+            formatter: function (val, idx) {
+              var sObj = revStores[idx];
+              var txt = val.length > maxStoreChars ? val.slice(0, maxStoreChars - 1) + '…' : val;
+              return (sObj && sObj.isActive ? '{act|' : '{dim|') + txt + '}';
+            },
+            rich: {
+              act: { color: th.textPrimary, fontWeight: 700, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              dim: { color: th.heatmapDimAxisText, fontWeight: 500, fontSize: 10, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
+          }
+        },
+        {
+          gridIndex: 1,
+          type: 'category',
+          data: storeLabels,
+          show: false,
+          splitLine: { show: false },
+          splitArea: { show: false }
+        },
+        {
+          gridIndex: 2,
+          type: 'category',
+          data: ['Rata-rata', 'Total'],
+          splitLine: { show: false },
+          splitArea: { show: false },
+          axisLine: { lineStyle: { color: th.axisLine } },
+          axisTick: { show: false },
+          axisLabel: {
+            interval: 0,
+            margin: 8,
+            formatter: function (val, idx) {
+              return (idx === 1 ? '{sum|' : '{avg|') + val + '}';
+            },
+            rich: {
+              sum: { color: th.accentBlue, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              avg: { color: th.textSecondary, fontWeight: 800, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
+          }
+        },
+        {
+          gridIndex: 3,
+          type: 'category',
+          data: ['Rata-rata', 'Total'],
+          show: false,
+          splitLine: { show: false },
+          splitArea: { show: false }
+        }
+      ],
+      series: [
+        {
+          name: heatmap.brand + ' DEVICE Net',
+          type: 'heatmap',
+          xAxisIndex: 0,
+          yAxisIndex: 0,
+          data: mainDataPoints,
+          itemStyle: {
+            borderRadius: 6
+          },
+          label: {
+            show: true,
+            position: 'inside',
+            offset: mainLabelOffset,
+            fontWeight: 800,
+            fontSize: cellFontSize,
+            fontFamily: 'Plus Jakarta Sans, sans-serif',
+            formatter: formatCellValueLabel
+          },
+          emphasis: summaryEmphasisCfg
+        },
+        {
+          name: heatmap.brand + ' MoM',
+          type: 'heatmap',
+          xAxisIndex: 0,
+          yAxisIndex: 0,
+          silent: true,
+          z: 5,
+          tooltip: { show: false },
+          data: momBadgePoints,
+          itemStyle: {
+            color: 'transparent',
+            borderWidth: 0,
+            shadowBlur: 0
+          },
+          label: {
+            show: showMomBadges,
+            position: 'insideTopRight',
+            distance: 2,
+            fontSize: momFontSize,
+            fontFamily: 'Plus Jakarta Sans, sans-serif',
+            formatter: function (p) {
+              return (p.data && p.data.momText) ? p.data.momText : '';
+            }
+          },
+          emphasis: { disabled: true }
+        },
+        {
+          name: heatmap.brand + ' Ringkasan Toko',
+          type: 'heatmap',
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: rightSummaryPoints,
+          itemStyle: {
+            borderRadius: 6
+          },
+          label: summaryLabelCfg,
+          emphasis: summaryEmphasisCfg
+        },
+        {
+          name: heatmap.brand + ' Ringkasan Bulan',
+          type: 'heatmap',
+          xAxisIndex: 2,
+          yAxisIndex: 2,
+          data: bottomSummaryPoints,
+          itemStyle: {
+            borderRadius: 6
+          },
+          label: summaryLabelCfg,
+          emphasis: summaryEmphasisCfg
+        },
+        {
+          name: heatmap.brand + ' Grand Summary',
+          type: 'heatmap',
+          xAxisIndex: 3,
+          yAxisIndex: 3,
+          data: cornerSummaryPoints,
+          itemStyle: {
+            borderRadius: 6
+          },
+          label: summaryLabelCfg,
+          emphasis: summaryEmphasisCfg
+        }
+      ]
     }, true);
   }
 
@@ -2053,15 +2353,32 @@
     });
 
     var resizeTimer = null;
-    root.addEventListener('resize', function () {
-      if (!lastSectionData) return;
+    function scheduleHeatmapReflow(delay) {
+      if (!lastSectionData || !lastSectionData.brandHeatmap) return;
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
+        var hmDom = document.getElementById('chart-s1-heatmap');
+        if (!hmDom || hmDom.hidden || hmDom.clientWidth <= 0) return;
+        if (hmDom.clientWidth === lastHeatmapBox.w && hmDom.clientHeight === lastHeatmapBox.h) return;
         if (lastSectionData && lastSectionData.brandHeatmap) {
           renderBrandHeatmapChart(lastSectionData.brandHeatmap);
         }
-      }, 180);
+      }, delay);
+    }
+
+    root.addEventListener('resize', function () {
+      scheduleHeatmapReflow(180);
     });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      var hmContainer = document.getElementById('chart-s1-heatmap');
+      if (hmContainer) {
+        var hmResizeObserver = new ResizeObserver(function () {
+          scheduleHeatmapReflow(140);
+        });
+        hmResizeObserver.observe(hmContainer);
+      }
+    }
   }
 
   var eventsBound = false;
