@@ -1213,9 +1213,10 @@
   }
 
   function formatHeatmapMomBadge(momPct) {
-    if (!Number.isFinite(momPct) || momPct === 0) return '';
+    if (!Number.isFinite(momPct) || Math.abs(momPct) < 0.05) return '';
     var abs = Math.abs(momPct);
     var numStr = abs < 0.5 ? abs.toFixed(1).replace('.', ',') : String(Math.round(abs));
+    if (numStr === '0' || numStr === '0,0') return '';
     return (momPct > 0 ? '▲' : '▼') + numStr + '%';
   }
 
@@ -1303,6 +1304,95 @@
     var monthSums = heatmap.monthSummaries || [];
     var momBadgePoints = [];
 
+    function computeHeatmapMom(currVal, prevVal, prevLabel) {
+      if (!Number.isFinite(currVal) || !Number.isFinite(prevVal) || prevVal <= 0) return null;
+      var rawMom = ((currVal - prevVal) / prevVal) * 100;
+      var text = formatHeatmapMomBadge(rawMom);
+      if (!text) return null;
+      return {
+        pct: rawMom,
+        text: text,
+        prevLabel: prevLabel || ''
+      };
+    }
+
+    function makeMomBadgePoint(x, y, momPct, momText, isActive, usePillBg) {
+      var isPos = momPct > 0;
+      var badgeBg = 'transparent';
+      var badgePad = 0;
+      var badgeRadius = 0;
+      var badgeColor;
+      if (isActive) {
+        if (usePillBg) {
+          badgeBg = th.isDark ? 'rgba(6, 14, 28, 0.84)' : 'rgba(15, 23, 42, 0.84)';
+          badgePad = [1, 3];
+          badgeRadius = 3;
+          badgeColor = isPos ? '#4ADE80' : '#FF6B81';
+        } else {
+          badgeColor = isPos
+            ? (th.isDark ? '#4ADE80' : '#16A34A')
+            : (th.isDark ? '#FB7185' : '#DC2626');
+        }
+      } else {
+        badgeColor = isPos
+          ? (th.isDark ? 'rgba(74, 222, 128, 0.44)' : 'rgba(21, 128, 61, 0.46)')
+          : (th.isDark ? 'rgba(251, 113, 133, 0.44)' : 'rgba(220, 38, 38, 0.44)');
+      }
+      return {
+        value: [x, y, momPct],
+        momText: momText,
+        itemStyle: {
+          color: 'transparent',
+          borderWidth: 0,
+          shadowBlur: 0
+        },
+        label: {
+          color: badgeColor,
+          backgroundColor: badgeBg,
+          borderRadius: badgeRadius,
+          padding: badgePad,
+          fontWeight: isActive ? 800 : 600
+        }
+      };
+    }
+
+    function makeMomOverlaySeries(name, axisIdx, dataPoints) {
+      return {
+        name: name,
+        type: 'heatmap',
+        xAxisIndex: axisIdx,
+        yAxisIndex: axisIdx,
+        silent: true,
+        z: 5,
+        tooltip: { show: false },
+        data: dataPoints,
+        itemStyle: {
+          color: 'transparent',
+          borderWidth: 0,
+          shadowBlur: 0
+        },
+        label: {
+          show: showMomBadges,
+          position: 'insideTopRight',
+          distance: 2,
+          fontSize: momFontSize,
+          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          formatter: function (p) {
+            return (p.data && p.data.momText) ? p.data.momText : '';
+          }
+        },
+        emphasis: { disabled: true }
+      };
+    }
+
+    function formatMomTooltipLine(momPct, prevMonthLabel) {
+      var momArrow = momPct > 0 ? '▲' : '▼';
+      var momColor = momPct > 0 ? th.accentEmerald : th.accentRose;
+      var prevLbl = prevMonthLabel ? 'vs ' + prevMonthLabel : 'MoM';
+      return 'MoM (' + cfg.escapeHtml(prevLbl) + '): <b style="color:' + momColor + ';">' +
+        momArrow + ' ' + cfg.escapeHtml(cfg.formatSignedPct(momPct)) + '</b>';
+    }
+
     var mainDataPoints = heatmap.cells.map(function (c) {
       var yRev = storeCount - 1 - c.yIdx;
       var ratio = c.value > 0 ? Math.max(0, Math.min(1, c.value / maxV)) : 0;
@@ -1363,57 +1453,14 @@
       var monthHasData = mSumForCell ? mSumForCell.hasData !== false : true;
       var prevCell = !isJan ? cellLookup[c.yIdx + '|' + (c.xIdx - 1)] : null;
       var prevVal = prevCell ? prevCell.value : 0;
-      var momPct = null;
-      var momText = '';
-      var prevMonthLabel = '';
-
-      if (!isJan && monthHasData && Number.isFinite(prevVal) && prevVal > 0) {
-        var rawMom = ((c.value - prevVal) / prevVal) * 100;
-        if (Number.isFinite(rawMom) && rawMom !== 0) {
-          momPct = rawMom;
-          momText = formatHeatmapMomBadge(rawMom);
-          prevMonthLabel = heatmap.months[c.xIdx - 1] ? heatmap.months[c.xIdx - 1].label : '';
-        }
-      }
+      var prevLbl = heatmap.months[c.xIdx - 1] ? heatmap.months[c.xIdx - 1].label : '';
+      var dataMom = (!isJan && monthHasData) ? computeHeatmapMom(c.value, prevVal, prevLbl) : null;
+      var momPct = dataMom ? dataMom.pct : null;
+      var momText = dataMom ? dataMom.text : '';
+      var prevMonthLabel = dataMom ? dataMom.prevLabel : '';
 
       if (showMomBadges && momText) {
-        var isPos = momPct > 0;
-        var badgeBg = 'transparent';
-        var badgePad = 0;
-        var badgeRadius = 0;
-        var badgeColor;
-        if (c.isActive) {
-          if (c.value > 0) {
-            badgeBg = th.isDark ? 'rgba(6, 14, 28, 0.84)' : 'rgba(15, 23, 42, 0.84)';
-            badgePad = [1, 3];
-            badgeRadius = 3;
-            badgeColor = isPos ? '#4ADE80' : '#FF6B81';
-          } else {
-            badgeColor = isPos
-              ? (th.isDark ? '#4ADE80' : '#16A34A')
-              : (th.isDark ? '#FB7185' : '#DC2626');
-          }
-        } else {
-          badgeColor = isPos
-            ? (th.isDark ? 'rgba(74, 222, 128, 0.44)' : 'rgba(21, 128, 61, 0.46)')
-            : (th.isDark ? 'rgba(251, 113, 133, 0.44)' : 'rgba(220, 38, 38, 0.44)');
-        }
-        momBadgePoints.push({
-          value: [c.xIdx, yRev, momPct],
-          momText: momText,
-          itemStyle: {
-            color: 'transparent',
-            borderWidth: 0,
-            shadowBlur: 0
-          },
-          label: {
-            color: badgeColor,
-            backgroundColor: badgeBg,
-            borderRadius: badgeRadius,
-            padding: badgePad,
-            fontWeight: c.isActive ? 800 : 600
-          }
-        });
+        momBadgePoints.push(makeMomBadgePoint(c.xIdx, yRev, momPct, momText, c.isActive, c.value > 0));
       }
 
       return {
@@ -1454,6 +1501,14 @@
       var bg = isGrandKind ? th.heatmapGrandBg : (isTotalKind ? th.heatmapTotalBg : th.heatmapAvgBg);
       var bdr = isGrandKind ? th.heatmapGrandBorder : (isTotalKind ? th.heatmapTotalBorder : th.heatmapAvgBorder);
       var txt = isTotalKind || isGrandKind ? th.heatmapTotalText : th.heatmapAvgText;
+      var cellLabel = {
+        color: activeFlag ? txt : dimLabelColor,
+        fontWeight: isTotalKind || isGrandKind ? 800 : 700,
+        textShadowBlur: 0
+      };
+      if (opts.labelOffset) {
+        cellLabel.offset = opts.labelOffset;
+      }
       return {
         cellType: opts.cellType,
         value: [x, y, val],
@@ -1463,6 +1518,9 @@
         basisText: opts.basisText || '',
         hasData: opts.hasData !== false,
         isActive: activeFlag,
+        momPct: opts.momPct != null ? opts.momPct : null,
+        momText: opts.momText || '',
+        prevMonthLabel: opts.prevMonthLabel || '',
         itemStyle: {
           color: bg,
           borderColor: bdr,
@@ -1470,11 +1528,7 @@
           opacity: activeFlag ? 1 : 0.48,
           shadowBlur: 0
         },
-        label: {
-          color: activeFlag ? txt : dimLabelColor,
-          fontWeight: isTotalKind || isGrandKind ? 800 : 700,
-          textShadowBlur: 0
-        }
+        label: cellLabel
       };
     }
 
@@ -1503,8 +1557,24 @@
 
     // Extra rows at the bottom (grid 2): Total (y=1) & Average (y=0) per month across stores
     var bottomSummaryPoints = [];
+    var totalMomBadgePoints = [];
     for (var msi = 0; msi < monthSums.length; msi++) {
       var mSum = monthSums[msi];
+      var isJanCol = (mSum.month === 1) || (msi === 0);
+      var colHasData = mSum.hasData !== false;
+      var prevMonthSum = (!isJanCol && msi > 0) ? monthSums[msi - 1] : null;
+      var prevTotalVal = prevMonthSum ? prevMonthSum.totalNet : 0;
+      var totalMom = (!isJanCol && colHasData)
+        ? computeHeatmapMom(mSum.totalNet, prevTotalVal, prevMonthSum ? prevMonthSum.label : '')
+        : null;
+      var totalMomPct = totalMom ? totalMom.pct : null;
+      var totalMomText = totalMom ? totalMom.text : '';
+      var totalPrevMonthLabel = totalMom ? totalMom.prevLabel : '';
+
+      if (showMomBadges && totalMomText) {
+        totalMomBadgePoints.push(makeMomBadgePoint(msi, 1, totalMomPct, totalMomText, mSum.isActive, true));
+      }
+
       bottomSummaryPoints.push(makeSummaryCell(msi, 1, mSum.totalNet, {
         cellType: 'colTotal',
         kind: 'total',
@@ -1512,7 +1582,11 @@
         monthLabel: mSum.fullLabel,
         hasData: mSum.hasData,
         basisText: 'Total ' + storeCount + ' toko (' + mSum.activeStoreCount + ' toko aktif)',
-        isActive: mSum.isActive
+        isActive: mSum.isActive,
+        labelOffset: mainLabelOffset,
+        momPct: totalMomPct,
+        momText: totalMomText,
+        prevMonthLabel: totalPrevMonthLabel
       }));
       bottomSummaryPoints.push(makeSummaryCell(msi, 0, mSum.avgNet, {
         cellType: 'colAvg',
@@ -1607,13 +1681,7 @@
               'DEVICE Qty: <b>' + cfg.formatNum(d.qty || 0) + ' unit</b>'
             ];
             if (d.momPct != null && Number.isFinite(d.momPct)) {
-              var momArrow = d.momPct > 0 ? '▲' : '▼';
-              var momColor = d.momPct > 0 ? th.accentEmerald : th.accentRose;
-              var prevLbl = d.prevMonthLabel ? 'vs ' + d.prevMonthLabel : 'MoM';
-              dataLines.push(
-                'MoM (' + cfg.escapeHtml(prevLbl) + '): <b style="color:' + momColor + ';">' +
-                momArrow + ' ' + cfg.escapeHtml(cfg.formatSignedPct(d.momPct)) + '</b>'
-              );
+              dataLines.push(formatMomTooltipLine(d.momPct, d.prevMonthLabel));
             }
             return dataLines.join('<br/>');
           }
@@ -1634,6 +1702,9 @@
           ];
           if (d.qty > 0 && (d.cellType === 'rowTotal' || d.cellType === 'colTotal' || d.cellType === 'grandTotal')) {
             lines.push('DEVICE Qty: <b>' + cfg.formatNum(d.qty) + ' unit</b>');
+          }
+          if (d.cellType === 'colTotal' && d.momPct != null && Number.isFinite(d.momPct)) {
+            lines.push(formatMomTooltipLine(d.momPct, d.prevMonthLabel));
           }
           if (d.basisText) {
             lines.push('<span style="opacity:0.8;font-size:11px;">' + cfg.escapeHtml(d.basisText) + '</span>');
@@ -1779,32 +1850,7 @@
           },
           emphasis: summaryEmphasisCfg
         },
-        {
-          name: heatmap.brand + ' MoM',
-          type: 'heatmap',
-          xAxisIndex: 0,
-          yAxisIndex: 0,
-          silent: true,
-          z: 5,
-          tooltip: { show: false },
-          data: momBadgePoints,
-          itemStyle: {
-            color: 'transparent',
-            borderWidth: 0,
-            shadowBlur: 0
-          },
-          label: {
-            show: showMomBadges,
-            position: 'insideTopRight',
-            distance: 2,
-            fontSize: momFontSize,
-            fontFamily: 'Plus Jakarta Sans, sans-serif',
-            formatter: function (p) {
-              return (p.data && p.data.momText) ? p.data.momText : '';
-            }
-          },
-          emphasis: { disabled: true }
-        },
+        makeMomOverlaySeries(heatmap.brand + ' MoM', 0, momBadgePoints),
         {
           name: heatmap.brand + ' Ringkasan Toko',
           type: 'heatmap',
@@ -1829,6 +1875,7 @@
           label: summaryLabelCfg,
           emphasis: summaryEmphasisCfg
         },
+        makeMomOverlaySeries(heatmap.brand + ' Total MoM', 2, totalMomBadgePoints),
         {
           name: heatmap.brand + ' Grand Summary',
           type: 'heatmap',
