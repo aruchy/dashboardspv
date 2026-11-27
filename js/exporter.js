@@ -138,6 +138,9 @@
     var theme = cfg.getChartTheme();
     var html2canvasLib = cfg.assertLibrary('html2canvas', 'html2canvas');
     if (!sectionEl) throw new Error('Elemen section tidak ditemukan untuk ekspor.');
+    if (sectionEl.hidden) {
+      throw new Error('Section sedang tersembunyi. Buka halaman section terlebih dahulu sebelum ekspor.');
+    }
 
     var exportTitle = opts.title || 'Laporan Dashboard SPV';
     var filtersText = opts.filtersText || '-';

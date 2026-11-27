@@ -233,7 +233,6 @@ html {
   letter-spacing: -0.005em;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  scroll-behavior: smooth;
   overflow-x: clip;
 }
 
@@ -1061,12 +1060,14 @@ a {
   display: flex;
   align-items: center;
   gap: 11px;
+  width: 100%;
   min-height: 42px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-secondary);
+  text-align: left;
   border: 1px solid transparent;
   white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease-smooth),
@@ -1525,7 +1526,6 @@ a {
   border-radius: var(--radius-xl);
   padding: var(--space-6);
   margin-bottom: var(--space-6);
-  scroll-margin-top: calc(var(--topbar-h) + 14px);
 }
 
 .section-header {
@@ -2242,25 +2242,6 @@ a {
   color: var(--text-on-primary);
   border-color: var(--primary-border);
   box-shadow: var(--shadow-sm);
-}
-
-.s1-cat-tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  font-size: 0.72rem;
-  font-weight: 700;
-  background-color: var(--glass-input);
-  color: var(--text-secondary);
-}
-
-.s1-cat-tab.is-active .s1-cat-tab-count {
-  background-color: rgba(255, 255, 255, 0.22);
-  color: var(--text-on-primary);
 }
 
 .s1-cat-tab-hint {
@@ -3998,30 +3979,30 @@ a {
       </div>
 
       <nav class="sidebar-nav" aria-label="Daftar Section">
-        <a href="#section-sales" class="sidebar-link is-active" title="1. Sales Overview">
+        <button type="button" class="sidebar-link is-active" data-section-target="section-sales" aria-current="page" title="1. Sales Overview">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span class="sidebar-link-text">1. Sales Overview</span>
-        </a>
-        <a href="#section-sku" class="sidebar-link" title="2. Product">
+        </button>
+        <button type="button" class="sidebar-link" data-section-target="section-sku" title="2. Product">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h5"/></svg>
           <span class="sidebar-link-text">2. Product</span>
-        </a>
-        <a href="#section-stock" class="sidebar-link" title="3. Stock">
+        </button>
+        <button type="button" class="sidebar-link" data-section-target="section-stock" title="3. Stock">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
           <span class="sidebar-link-text">3. Stock</span>
-        </a>
-        <a href="#section-salesman" class="sidebar-link" title="4. Frontliner">
+        </button>
+        <button type="button" class="sidebar-link" data-section-target="section-salesman" title="4. Frontliner">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span class="sidebar-link-text">4. Frontliner</span>
-        </a>
-        <a href="#section-payment" class="sidebar-link" title="5. Payment">
+        </button>
+        <button type="button" class="sidebar-link" data-section-target="section-payment" title="5. Payment">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
           <span class="sidebar-link-text">5. Payment</span>
-        </a>
-        <a href="#section-weekly" class="sidebar-link" title="6. Analysis Weekly">
+        </button>
+        <button type="button" class="sidebar-link" data-section-target="section-weekly" title="6. Analysis Weekly">
           <svg class="sidebar-link-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m8 15 3-2 3 2 3-3"/></svg>
           <span class="sidebar-link-text">6. Analysis Weekly</span>
-        </a>
+        </button>
       </nav>
 
       <div class="sidebar-foot">
@@ -4286,11 +4267,9 @@ a {
                 <div id="s1-cat-tablist" class="s1-cat-tablist" role="tablist" aria-label="Kategori panel Sales Overview">
                   <button type="button" id="s1-tab-store" class="s1-cat-tab is-active" role="tab" data-s1-tab="store" aria-selected="true" aria-controls="s1-panel-store" tabindex="0">
                     <span>Store</span>
-                    <span class="s1-cat-tab-count tabular-nums">2</span>
                   </button>
                   <button type="button" id="s1-tab-brand" class="s1-cat-tab" role="tab" data-s1-tab="brand" aria-selected="false" aria-controls="s1-panel-brand" tabindex="-1">
                     <span>Brand</span>
-                    <span class="s1-cat-tab-count tabular-nums">3</span>
                   </button>
                 </div>
                 <span id="s1-cat-tab-hint" class="s1-cat-tab-hint">Menampilkan performa per toko: Achievement &amp; Contribution</span>
@@ -4552,7 +4531,7 @@ a {
           <!-- ================================================================
                SECTION 2: PRODUCT (TOP 10 CHART + TOP 20 TABLE)
                ================================================================ -->
-          <section id="section-sku" class="dash-section reveal-section" data-export-section aria-labelledby="s2-heading">
+          <section id="section-sku" class="dash-section reveal-section" data-export-section aria-labelledby="s2-heading" hidden>
             <div class="export-banner">
               <h2 class="export-banner-title">2. Product</h2>
               <span class="export-banner-filters">-</span>
@@ -4654,7 +4633,7 @@ a {
           <!-- ================================================================
                SECTION 3: STOCK TREEMAP (SKU 2, QTY) & SKU 2 RUNRATE + 30D SPARKLINES
                ================================================================ -->
-          <section id="section-stock" class="dash-section reveal-section" data-export-section aria-labelledby="s3-heading">
+          <section id="section-stock" class="dash-section reveal-section" data-export-section aria-labelledby="s3-heading" hidden>
             <div class="export-banner">
               <h2 class="export-banner-title">3. Stock</h2>
               <span class="export-banner-filters">-</span>
@@ -4920,7 +4899,7 @@ a {
           <!-- ================================================================
                SECTION 4: FRONTLINER (PERFORMA SALESMAN PER SKU 2)
                ================================================================ -->
-          <section id="section-salesman" class="dash-section reveal-section" data-export-section aria-labelledby="s4-heading">
+          <section id="section-salesman" class="dash-section reveal-section" data-export-section aria-labelledby="s4-heading" hidden>
             <div class="export-banner">
               <h2 class="export-banner-title">4. Frontliner</h2>
               <span class="export-banner-filters">-</span>
@@ -5076,7 +5055,7 @@ a {
           <!-- ================================================================
                SECTION 5: PAYMENT METHODS, BANK CONTRIBUTION & SKU 2 ORDER AMOUNT
                ================================================================ -->
-          <section id="section-payment" class="dash-section reveal-section" data-export-section aria-labelledby="s5-heading">
+          <section id="section-payment" class="dash-section reveal-section" data-export-section aria-labelledby="s5-heading" hidden>
             <div class="export-banner">
               <h2 class="export-banner-title">5. Payment</h2>
               <span class="export-banner-filters">-</span>
@@ -5200,7 +5179,7 @@ a {
           <!-- ================================================================
                SECTION 6: WEEKLY ANALYSIS (WEEK-OVER-WEEK, MON-SUN)
                ================================================================ -->
-          <section id="section-weekly" class="dash-section reveal-section" data-export-section aria-labelledby="s6-heading">
+          <section id="section-weekly" class="dash-section reveal-section" data-export-section aria-labelledby="s6-heading" hidden>
             <div class="export-banner">
               <h2 class="export-banner-title">6. Analysis Weekly</h2>
               <span class="export-banner-filters">-</span>

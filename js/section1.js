@@ -2383,6 +2383,17 @@
     }
   }
 
+  function onActivate() {
+    if (!lastSectionData) return;
+    if (state.activeTab === 'brand' && lastSectionData.brandHeatmap) {
+      var hmDom = document.getElementById('chart-s1-heatmap');
+      if (hmDom && !hmDom.hidden && hmDom.clientWidth > 0 &&
+        (hmDom.clientWidth !== lastHeatmapBox.w || hmDom.clientHeight !== lastHeatmapBox.h)) {
+        renderBrandHeatmapChart(lastSectionData.brandHeatmap);
+      }
+    }
+  }
+
   function updateAll() {
     if (!currentDataset) return;
     lastSectionData = SPVDash.DataEngine.getSection1Data(currentDataset, state);
@@ -2574,6 +2585,7 @@
     setGlobalFilters: setGlobalFilters,
     refreshTheme: refreshTheme,
     setActiveTab: setActiveTab,
+    onActivate: onActivate,
     getActiveTab: function () { return state.activeTab; },
     getState: function () { return Object.assign({}, state, { months: state.months.slice() }); },
     getLastData: function () { return lastSectionData; }

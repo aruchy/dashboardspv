@@ -7,13 +7,35 @@
 
   var SPVDash = (root.SPVDash = root.SPVDash || {});
   var activeDataset = null;
-  var scrollSpyObserver = null;
   var globalMonthPicker = null;
   var globalFilterState = {
     year: null,
     months: [],
     store: 'ALL'
   };
+
+  var DEFAULT_SECTION_ID = 'section-sales';
+  var SECTION_PAGES = [
+    {
+      id: 'section-sales',
+      name: 'Section1',
+      chartIds: [
+        'chart-s1-ach', 'chart-s1-pie',
+        'chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap',
+        'chart-s1-daily', 'chart-s1-monthly', 'chart-s1-dow', 'chart-s1-radar'
+      ]
+    },
+    { id: 'section-sku', name: 'Section2', chartIds: ['chart-s2-qty', 'chart-s2-val'] },
+    { id: 'section-stock', name: 'Section3', chartIds: ['chart-s3-treemap'] },
+    { id: 'section-salesman', name: 'Section4', chartIds: [] },
+    { id: 'section-payment', name: 'Section5', chartIds: ['chart-s5-monthly', 'chart-s5-bank', 'chart-s5-sku2'] },
+    { id: 'section-weekly', name: 'Section6', chartIds: ['chart-s6-brand-wow'] }
+  ];
+
+  var activeSectionId = DEFAULT_SECTION_ID;
+  var sectionMounted = Object.create(null);
+  var sectionFilterDirty = Object.create(null);
+  var sectionThemeDirty = Object.create(null);
 
   function isUnlocked() {
     try {
@@ -188,30 +210,135 @@
     lblEl.textContent = SPVDash.Config.formatSelectedMonthsLabel(globalFilterState.year, globalFilterState.months, true);
   }
 
-  var SECTION_NAMES = ['Section1', 'Section2', 'Section3', 'Section4', 'Section5', 'Section6'];
+  function getSectionPage(sectionId) {
+    for (var i = 0; i < SECTION_PAGES.length; i++) {
+      if (SECTION_PAGES[i].id === sectionId) return SECTION_PAGES[i];
+    }
+    return SECTION_PAGES[0];
+  }
 
-  function broadcastGlobalFilters() {
-    syncMobileGlobalSummary();
-    if (!activeDataset) return;
-    var snap = {
+  function getGlobalFilterSnapshot() {
+    return {
       year: globalFilterState.year,
       months: globalFilterState.months.slice(),
       store: globalFilterState.store
     };
-    for (var i = 0; i < SECTION_NAMES.length; i++) {
-      var sec = SPVDash[SECTION_NAMES[i]];
-      if (sec && typeof sec.setGlobalFilters === 'function') {
-        try {
-          sec.setGlobalFilters(snap);
-        } catch (err) {
-          console.error('Gagal menerapkan filter global pada ' + SECTION_NAMES[i] + ':', err);
-        }
+  }
+
+  function resetSectionLifecycle() {
+    for (var i = 0; i < SECTION_PAGES.length; i++) {
+      var id = SECTION_PAGES[i].id;
+      sectionMounted[id] = false;
+      sectionFilterDirty[id] = true;
+      sectionThemeDirty[id] = false;
+    }
+  }
+
+  function syncSectionVisibilityAndNav(sectionId) {
+    for (var i = 0; i < SECTION_PAGES.length; i++) {
+      var page = SECTION_PAGES[i];
+      var secEl = document.getElementById(page.id);
+      if (secEl) secEl.hidden = page.id !== sectionId;
+    }
+    var allLinks = document.querySelectorAll('.sidebar-link');
+    for (var j = 0; j < allLinks.length; j++) {
+      var link = allLinks[j];
+      var target = link.getAttribute('data-section-target') ||
+        (link.getAttribute('href') || '').replace(/^#/, '');
+      var isMatch = target === sectionId;
+      link.classList.toggle('is-active', isMatch);
+      if (isMatch) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
       }
     }
   }
 
+  function resizeAndActivateSection(page) {
+    if (!page) return;
+    if (page.chartIds && page.chartIds.length > 0 &&
+        SPVDash.Exporter && typeof SPVDash.Exporter.resizeCharts === 'function') {
+      SPVDash.Exporter.resizeCharts(page.chartIds);
+    }
+    var sec = SPVDash[page.name];
+    if (sec && typeof sec.onActivate === 'function') {
+      try {
+        sec.onActivate();
+      } catch (err) {
+        console.error('Gagal aktivasi ulang ' + page.name + ':', err);
+      }
+    }
+  }
+
+  function ensureSectionRendered(sectionId) {
+    if (!activeDataset) return;
+    var page = getSectionPage(sectionId);
+    var sec = SPVDash[page.name];
+    if (!sec) return;
+    var snap = getGlobalFilterSnapshot();
+
+    if (!sectionMounted[page.id]) {
+      try {
+        if (typeof sec.mount === 'function') sec.mount(activeDataset, snap);
+      } catch (err) {
+        console.error('Gagal mount ' + page.name + ':', err);
+      }
+      sectionMounted[page.id] = true;
+      sectionFilterDirty[page.id] = false;
+      sectionThemeDirty[page.id] = false;
+    } else if (sectionFilterDirty[page.id]) {
+      try {
+        if (typeof sec.setGlobalFilters === 'function') sec.setGlobalFilters(snap);
+      } catch (err) {
+        console.error('Gagal menerapkan filter global pada ' + page.name + ':', err);
+      }
+      sectionFilterDirty[page.id] = false;
+      sectionThemeDirty[page.id] = false;
+    } else if (sectionThemeDirty[page.id]) {
+      try {
+        if (typeof sec.refreshTheme === 'function') sec.refreshTheme();
+      } catch (err) {
+        console.error('Gagal refresh tema pada ' + page.name + ':', err);
+      }
+      sectionThemeDirty[page.id] = false;
+    }
+
+    resizeAndActivateSection(page);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        if (activeSectionId !== page.id) return;
+        resizeAndActivateSection(page);
+      });
+    }
+  }
+
+  function setActiveSection(sectionId, opts) {
+    opts = opts || {};
+    var page = getSectionPage(sectionId);
+    var changed = activeSectionId !== page.id;
+    activeSectionId = page.id;
+    syncSectionVisibilityAndNav(page.id);
+    if (!opts.skipScrollReset && changed && typeof root.scrollTo === 'function') {
+      try { root.scrollTo(0, 0); } catch (e) {}
+    }
+    ensureSectionRendered(page.id);
+    return page.id;
+  }
+
+  function broadcastGlobalFilters() {
+    syncMobileGlobalSummary();
+    if (!activeDataset) return;
+    for (var i = 0; i < SECTION_PAGES.length; i++) {
+      sectionFilterDirty[SECTION_PAGES[i].id] = true;
+    }
+    ensureSectionRendered(activeSectionId);
+  }
+
   function renderDashboardWithDataset(dataset) {
+    var isFirstLoad = !activeDataset;
     activeDataset = dataset;
+    resetSectionLifecycle();
     document.getElementById('upload-stage').hidden = true;
     document.getElementById('loading-stage').hidden = true;
     document.getElementById('dashboard-content').hidden = false;
@@ -224,19 +351,9 @@
     renderUploadSummary(dataset.meta);
     populateGlobalFilters(dataset);
 
-    var snap = {
-      year: globalFilterState.year,
-      months: globalFilterState.months.slice(),
-      store: globalFilterState.store
-    };
-    for (var i = 0; i < SECTION_NAMES.length; i++) {
-      var sec = SPVDash[SECTION_NAMES[i]];
-      if (sec && typeof sec.mount === 'function') {
-        sec.mount(dataset, snap);
-      }
-    }
+    var targetId = isFirstLoad ? DEFAULT_SECTION_ID : activeSectionId;
+    setActiveSection(targetId, { skipScrollReset: true });
     SPVDash.Motion.observeScrollReveals();
-    setupScrollSpy();
     setTimeout(SPVDash.Exporter.resizeAll, 70);
   }
 
@@ -369,30 +486,6 @@
     });
   }
 
-  function syncActiveNavHref(targetHref) {
-    var allLinks = document.querySelectorAll('.sidebar-link');
-    for (var i = 0; i < allLinks.length; i++) {
-      var match = allLinks[i].getAttribute('href') === targetHref;
-      allLinks[i].classList.toggle('is-active', match);
-    }
-  }
-
-  function setupScrollSpy() {
-    if (scrollSpyObserver) scrollSpyObserver.disconnect();
-    if (typeof IntersectionObserver === 'undefined') return;
-    var sections = document.querySelectorAll('.dash-section');
-    scrollSpyObserver = new IntersectionObserver(function (entries) {
-      for (var i = 0; i < entries.length; i++) {
-        if (entries[i].isIntersecting) {
-          syncActiveNavHref('#' + entries[i].target.id);
-        }
-      }
-    }, { rootMargin: '-22% 0px -65% 0px', threshold: 0 });
-    for (var s = 0; s < sections.length; s++) {
-      scrollSpyObserver.observe(sections[s]);
-    }
-  }
-
   function updateThemeToggleButtons() {
     var isDark = SPVDash.Config.getTheme() !== 'light';
     var btns = document.querySelectorAll('[data-theme-toggle]');
@@ -418,10 +511,11 @@
         SPVDash.Config.setTheme(next);
         updateThemeToggleButtons();
         if (activeDataset) {
-          for (var si = 0; si < SECTION_NAMES.length; si++) {
-            var sec = SPVDash[SECTION_NAMES[si]];
-            if (sec && typeof sec.refreshTheme === 'function') sec.refreshTheme();
+          for (var si = 0; si < SECTION_PAGES.length; si++) {
+            var pid = SECTION_PAGES[si].id;
+            if (sectionMounted[pid]) sectionThemeDirty[pid] = true;
           }
+          ensureSectionRendered(activeSectionId);
         }
       });
     }
@@ -530,8 +624,11 @@
     var navLinks = document.querySelectorAll('.sidebar-link');
     for (var i = 0; i < navLinks.length; i++) {
       navLinks[i].addEventListener('click', function (ev) {
-        var href = ev.currentTarget.getAttribute('href');
-        if (href) syncActiveNavHref(href);
+        ev.preventDefault();
+        var link = ev.currentTarget;
+        var targetId = link.getAttribute('data-section-target') ||
+          (link.getAttribute('href') || '').replace(/^#/, '');
+        if (targetId) setActiveSection(targetId);
         if (root.innerWidth < 1024) setDrawer(false);
       });
     }
@@ -594,6 +691,10 @@
 
     function handleLock() {
       setUnlocked(false);
+      activeDataset = null;
+      activeSectionId = DEFAULT_SECTION_ID;
+      resetSectionLifecycle();
+      syncSectionVisibilityAndNav(DEFAULT_SECTION_ID);
       showAuthScreen();
     }
     if (lockBtn) lockBtn.addEventListener('click', handleLock);
@@ -602,6 +703,7 @@
 
   function init() {
     SPVDash.Config.initTheme();
+    syncSectionVisibilityAndNav(DEFAULT_SECTION_ID);
     bindThemeControls();
     bindAuth();
     bindTopBar();
@@ -629,6 +731,14 @@
         months: globalFilterState.months.slice(),
         store: globalFilterState.store
       };
+    }
+  };
+
+  SPVDash.Navigation = {
+    setActiveSection: setActiveSection,
+    getActiveSection: function () { return activeSectionId; },
+    getSectionIds: function () {
+      return SECTION_PAGES.map(function (p) { return p.id; });
     }
   };
 
