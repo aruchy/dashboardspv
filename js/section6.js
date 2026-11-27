@@ -509,10 +509,10 @@
         exportBtn.disabled = true;
         try {
           await SPVDash.Exporter.exportSectionPng(document.getElementById('section-weekly'), {
-            title: '6. Weekly (Analisis Mingguan WoW)',
+            title: '6. Analysis Weekly (Analisis Mingguan WoW)',
             filtersText: getFiltersText(),
             updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
-            fileName: 'SPV-6-Weekly-' + state.year + '.png'
+            fileName: 'SPV-6-Analysis-Weekly-' + state.year + '.png'
           });
           SPVDash.Motion.toast('Export PNG Section 6 berhasil.', 'success');
         } catch (err) {
