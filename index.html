@@ -1631,11 +1631,16 @@ a {
 .is-exporting .spotlight-card,
 .is-exporting .dow-summary-card,
 .is-exporting .brand-legend-table-wrap,
-.is-exporting .weekly-narrative-card {
+.is-exporting .weekly-narrative-card,
+.is-exporting .s1-cat-tablist {
   background: var(--solid-card) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+.is-exporting .s1-cat-tab.is-active {
   box-shadow: none !important;
 }
 
@@ -2169,6 +2174,103 @@ a {
   height: 1px;
   background-color: var(--border-strong);
   margin: 6px 0;
+}
+
+/* Section 1 Category Tabs (Store | Brand) */
+.s1-cat-tabs-block {
+  margin-bottom: var(--space-4);
+}
+
+.s1-cat-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: var(--space-3);
+}
+
+.s1-cat-tablist {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--shadow-sm), var(--inner-specular);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.s1-cat-tab {
+  cursor: pointer;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth),
+              box-shadow var(--dur-fast) var(--ease-smooth),
+              transform var(--dur-fast) var(--ease-smooth);
+}
+
+.s1-cat-tab:hover:not(.is-active):not(:disabled) {
+  color: var(--text-primary);
+  background-color: var(--glass-input-hover);
+}
+
+.s1-cat-tab:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.s1-cat-tab.is-active {
+  background-color: #2563EB;
+  color: var(--text-on-primary);
+  border-color: var(--primary-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.s1-cat-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background-color: var(--glass-input);
+  color: var(--text-secondary);
+}
+
+.s1-cat-tab.is-active .s1-cat-tab-count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: var(--text-on-primary);
+}
+
+.s1-cat-tab-hint {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.s1-cat-panel[hidden] {
+  display: none !important;
 }
 
 .charts-grid-s1 {
@@ -3601,6 +3703,23 @@ a {
     grid-template-columns: 1fr;
   }
 
+  .s1-cat-tabs-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .s1-cat-tablist {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .s1-cat-tab {
+    min-height: 44px;
+    width: 100%;
+  }
+
   .brand-sales-layout {
     flex-direction: column;
   }
@@ -4162,50 +4281,133 @@ a {
               </div>
             </div>
 
+            <div class="s1-cat-tabs-block">
+              <div class="s1-cat-tabs-bar">
+                <div id="s1-cat-tablist" class="s1-cat-tablist" role="tablist" aria-label="Kategori panel Sales Overview">
+                  <button type="button" id="s1-tab-store" class="s1-cat-tab is-active" role="tab" data-s1-tab="store" aria-selected="true" aria-controls="s1-panel-store" tabindex="0">
+                    <span>Store</span>
+                    <span class="s1-cat-tab-count tabular-nums">2</span>
+                  </button>
+                  <button type="button" id="s1-tab-brand" class="s1-cat-tab" role="tab" data-s1-tab="brand" aria-selected="false" aria-controls="s1-panel-brand" tabindex="-1">
+                    <span>Brand</span>
+                    <span class="s1-cat-tab-count tabular-nums">3</span>
+                  </button>
+                </div>
+                <span id="s1-cat-tab-hint" class="s1-cat-tab-hint">Menampilkan performa per toko: Achievement &amp; Contribution</span>
+              </div>
+
+              <!-- Tab Panel: Store (default visible) -->
+              <div id="s1-panel-store" class="charts-grid-s1 s1-cat-panel" role="tabpanel" aria-labelledby="s1-tab-store" data-s1-panel="store">
+                <article class="chart-card col-span-6">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Achievement per Store</h3>
+                      <p class="chart-subtitle">Actual Total Net vs akumulasi Target bulan terpilih, urut % tertinggi</p>
+                    </div>
+                  </div>
+                  <div id="chart-s1-ach" class="chart-box chart-box--tall" data-chart-id="chart-s1-ach"></div>
+                  <div id="empty-s1-ach" class="empty-state" hidden>
+                    <p class="empty-state-title">Target tidak tersedia</p>
+                    <p class="empty-state-desc">Data Target tersedia untuk tahun 2026. Pilih bulan di tahun 2026 untuk melihat peringkat achievement.</p>
+                  </div>
+                </article>
+
+                <article class="chart-card col-span-6">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Store Contribution</h3>
+                      <p class="chart-subtitle">Porsi Total Net seluruh toko pada bulan terpilih</p>
+                    </div>
+                    <span id="s1-pie-highlight-note" class="store-highlight-note" hidden></span>
+                  </div>
+                  <div id="chart-s1-pie" class="chart-box chart-box--pie" data-chart-id="chart-s1-pie"></div>
+                  <div id="empty-s1-pie" class="empty-state" hidden>
+                    <p class="empty-state-title">Kontribusi toko kosong</p>
+                    <p class="empty-state-desc">Total Net area pada periode ini bernilai nol.</p>
+                  </div>
+                </article>
+              </div>
+
+              <!-- Tab Panel: Brand (hidden by default) -->
+              <div id="s1-panel-brand" class="charts-grid-s1 s1-cat-panel" role="tabpanel" aria-labelledby="s1-tab-brand" data-s1-panel="brand" hidden>
+                <!-- Row 1 Left: Sales by Brand + Contribution Legend Table -->
+                <article class="chart-card col-span-7">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Sales by Brand (DEVICE Net)</h3>
+                      <p class="chart-subtitle">7 brand utama diurutkan dari nilai tertinggi beserta porsi kontribusi (%)</p>
+                    </div>
+                  </div>
+                  <div id="s1-brand-body" class="brand-sales-layout">
+                    <div id="chart-s1-brand" class="brand-sales-chart" data-chart-id="chart-s1-brand"></div>
+                    <div id="s1-brand-legend-wrap" class="brand-legend-table-wrap">
+                      <table class="brand-legend-table" aria-label="Kontribusi Sales per Brand">
+                        <thead>
+                          <tr>
+                            <th>Brand</th>
+                            <th class="num">Kontribusi</th>
+                          </tr>
+                        </thead>
+                        <tbody id="s1-brand-legend-tbody"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div id="empty-s1-brand" class="empty-state" hidden>
+                    <p class="empty-state-title">Tidak ada penjualan DEVICE</p>
+                    <p class="empty-state-desc">Tidak terdapat transaksi untuk 7 brand utama pada filter ini.</p>
+                  </div>
+                </article>
+
+                <!-- Row 1 Right (Item 3): Achievement by Brand beside Sales by Brand -->
+                <article class="chart-card col-span-5">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Achievement by Brand</h3>
+                      <p class="chart-subtitle">DEVICE Net vs Target brand (bawah batang: T = Target, N = Net)</p>
+                    </div>
+                  </div>
+                  <div id="chart-s1-brand-ach" class="chart-box" data-chart-id="chart-s1-brand-ach"></div>
+                  <div id="empty-s1-brand-ach" class="empty-state" hidden>
+                    <p class="empty-state-title">Target brand tidak tersedia</p>
+                    <p class="empty-state-desc">Data Target tersedia untuk tahun 2026. Pilih bulan di tahun 2026 untuk melihat achievement per brand.</p>
+                  </div>
+                </article>
+
+                <!-- Row 6: Brand Sales Heatmap (Static Matrix + Neon Lamp Highlight) -->
+                <article class="chart-card col-span-12">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Brand Sales Heatmap per Toko (DEVICE Net)</h3>
+                      <p class="chart-subtitle">Matriks seluruh toko &amp; bulan (Jan-Des) beserta Total dan Rata-rata dua arah: menyala untuk filter aktif, redup di luar filter</p>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                      <span id="s1-hm-total-badge" class="pill-chip pill-chip--amber tabular-nums">-</span>
+                      <div id="s1-hm-brands" class="pill-group no-export" role="group" aria-label="Pilih brand heatmap"></div>
+                    </div>
+                  </div>
+                  <div id="chart-s1-heatmap" class="chart-box chart-box--heatmap" data-chart-id="chart-s1-heatmap"></div>
+                  <div id="s1-hm-legend" class="hm-legend-bar" hidden>
+                    <div class="hm-scale-group">
+                      <span>Rp 0</span>
+                      <span class="hm-neon-gradient" aria-hidden="true"></span>
+                      <span id="s1-hm-max-label" class="tabular-nums">-</span>
+                    </div>
+                    <div class="hm-status-group">
+                      <span class="hm-lamp-dot hm-lamp-dot--on" aria-hidden="true"></span>
+                      <span>Menyala = Masuk Filter</span>
+                      <span class="hm-lamp-dot hm-lamp-dot--off" aria-hidden="true" style="margin-left:8px;"></span>
+                      <span>Redup = Di Luar Filter</span>
+                    </div>
+                  </div>
+                  <div id="empty-s1-heatmap" class="empty-state" hidden>
+                    <p class="empty-state-title">Heatmap kosong</p>
+                    <p class="empty-state-desc">Tidak ada penjualan DEVICE untuk brand pada tahun ini.</p>
+                  </div>
+                </article>
+              </div>
+            </div>
+
             <div class="charts-grid-s1">
-              <!-- Row 1 Left: Sales by Brand + Contribution Legend Table -->
-              <article class="chart-card col-span-7">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Sales by Brand (DEVICE Net)</h3>
-                    <p class="chart-subtitle">7 brand utama diurutkan dari nilai tertinggi beserta porsi kontribusi (%)</p>
-                  </div>
-                </div>
-                <div id="s1-brand-body" class="brand-sales-layout">
-                  <div id="chart-s1-brand" class="brand-sales-chart" data-chart-id="chart-s1-brand"></div>
-                  <div id="s1-brand-legend-wrap" class="brand-legend-table-wrap">
-                    <table class="brand-legend-table" aria-label="Kontribusi Sales per Brand">
-                      <thead>
-                        <tr>
-                          <th>Brand</th>
-                          <th class="num">Kontribusi</th>
-                        </tr>
-                      </thead>
-                      <tbody id="s1-brand-legend-tbody"></tbody>
-                    </table>
-                  </div>
-                </div>
-                <div id="empty-s1-brand" class="empty-state" hidden>
-                  <p class="empty-state-title">Tidak ada penjualan DEVICE</p>
-                  <p class="empty-state-desc">Tidak terdapat transaksi untuk 7 brand utama pada filter ini.</p>
-                </div>
-              </article>
-
-              <!-- Row 1 Right (Item 3): Achievement by Brand beside Sales by Brand -->
-              <article class="chart-card col-span-5">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Achievement by Brand</h3>
-                    <p class="chart-subtitle">DEVICE Net vs Target brand (bawah batang: T = Target, N = Net)</p>
-                  </div>
-                </div>
-                <div id="chart-s1-brand-ach" class="chart-box" data-chart-id="chart-s1-brand-ach"></div>
-                <div id="empty-s1-brand-ach" class="empty-state" hidden>
-                  <p class="empty-state-title">Target brand tidak tersedia</p>
-                  <p class="empty-state-desc">Data Target tersedia untuk tahun 2026. Pilih bulan di tahun 2026 untuk melihat achievement per brand.</p>
-                </div>
-              </article>
-
               <!-- Row 2: Daily Sales Trend -->
               <article class="chart-card col-span-12">
                 <div class="chart-card-head">
@@ -4337,68 +4539,6 @@ a {
                 <div id="empty-s1-ar" class="empty-state" hidden>
                   <p class="empty-state-title">Belum ada data Attach Rate</p>
                   <p class="empty-state-desc">Tidak terdapat penjualan DEVICE, ACC, atau VAS pada filter ini.</p>
-                </div>
-              </article>
-
-              <!-- Row 6: Brand Sales Heatmap (Static Matrix + Neon Lamp Highlight) -->
-              <article class="chart-card col-span-12">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Brand Sales Heatmap per Toko (DEVICE Net)</h3>
-                    <p class="chart-subtitle">Matriks seluruh toko &amp; bulan (Jan-Des) beserta Total dan Rata-rata dua arah: menyala untuk filter aktif, redup di luar filter</p>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                    <span id="s1-hm-total-badge" class="pill-chip pill-chip--amber tabular-nums">-</span>
-                    <div id="s1-hm-brands" class="pill-group no-export" role="group" aria-label="Pilih brand heatmap"></div>
-                  </div>
-                </div>
-                <div id="chart-s1-heatmap" class="chart-box chart-box--heatmap" data-chart-id="chart-s1-heatmap"></div>
-                <div id="s1-hm-legend" class="hm-legend-bar" hidden>
-                  <div class="hm-scale-group">
-                    <span>Rp 0</span>
-                    <span class="hm-neon-gradient" aria-hidden="true"></span>
-                    <span id="s1-hm-max-label" class="tabular-nums">-</span>
-                  </div>
-                  <div class="hm-status-group">
-                    <span class="hm-lamp-dot hm-lamp-dot--on" aria-hidden="true"></span>
-                    <span>Menyala = Masuk Filter</span>
-                    <span class="hm-lamp-dot hm-lamp-dot--off" aria-hidden="true" style="margin-left:8px;"></span>
-                    <span>Redup = Di Luar Filter</span>
-                  </div>
-                </div>
-                <div id="empty-s1-heatmap" class="empty-state" hidden>
-                  <p class="empty-state-title">Heatmap kosong</p>
-                  <p class="empty-state-desc">Tidak ada penjualan DEVICE untuk brand pada tahun ini.</p>
-                </div>
-              </article>
-
-              <!-- Row 7: Store Contribution & Achievement per Store -->
-              <article class="chart-card col-span-6">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Store Contribution</h3>
-                    <p class="chart-subtitle">Porsi Total Net seluruh toko pada bulan terpilih</p>
-                  </div>
-                  <span id="s1-pie-highlight-note" class="store-highlight-note" hidden></span>
-                </div>
-                <div id="chart-s1-pie" class="chart-box chart-box--pie" data-chart-id="chart-s1-pie"></div>
-                <div id="empty-s1-pie" class="empty-state" hidden>
-                  <p class="empty-state-title">Kontribusi toko kosong</p>
-                  <p class="empty-state-desc">Total Net area pada periode ini bernilai nol.</p>
-                </div>
-              </article>
-
-              <article class="chart-card col-span-6">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Achievement per Store</h3>
-                    <p class="chart-subtitle">Actual Total Net vs akumulasi Target bulan terpilih, urut % tertinggi</p>
-                  </div>
-                </div>
-                <div id="chart-s1-ach" class="chart-box chart-box--tall" data-chart-id="chart-s1-ach"></div>
-                <div id="empty-s1-ach" class="empty-state" hidden>
-                  <p class="empty-state-title">Target tidak tersedia</p>
-                  <p class="empty-state-desc">Data Target tersedia untuk tahun 2026. Pilih bulan di tahun 2026 untuk melihat peringkat achievement.</p>
                 </div>
               </article>
             </div>

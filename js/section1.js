@@ -11,6 +11,7 @@
     year: null,
     months: [],
     store: 'ALL',
+    activeTab: 'store', // 'store' | 'brand'
     dowMetric: 'value', // 'value' | 'qty'
     dailyHighlight: null, // null | 'high' | 'low'
     heatmapBrand: 'APPLE',
@@ -18,6 +19,11 @@
       insurance: false,
       provider: false
     }
+  };
+
+  var TAB_CHART_IDS = {
+    store: ['chart-s1-ach', 'chart-s1-pie'],
+    brand: ['chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap']
   };
 
   var currentDataset = null;
@@ -2293,17 +2299,88 @@
     }, true);
   }
 
-  function renderAllCharts(data) {
-    renderChart1BrandSales(data.brandSales);
-    renderBrandAchievementChart(data.brandAchievement);
+  function renderAlwaysVisibleCharts(data) {
     renderChart2DailyTrend(data.dailyTrend);
     renderMonthlyTrendChart(data.monthlyTrend);
     renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary);
     renderWeekdayAspRadar(data.weekdayAsp);
     renderChart4AttachRate(data.attachRate);
-    renderBrandHeatmapChart(data.brandHeatmap);
-    renderChart5StoreContribution(data.storeContribution);
-    renderAchievementChart(data.achievement);
+  }
+
+  function renderTabCharts(tabKey, data) {
+    if (tabKey === 'brand') {
+      renderChart1BrandSales(data.brandSales);
+      renderBrandAchievementChart(data.brandAchievement);
+      renderBrandHeatmapChart(data.brandHeatmap);
+    } else {
+      renderAchievementChart(data.achievement);
+      renderChart5StoreContribution(data.storeContribution);
+    }
+  }
+
+  function renderAllCharts(data) {
+    renderAlwaysVisibleCharts(data);
+    renderTabCharts(state.activeTab, data);
+  }
+
+  function applyActiveTabUi() {
+    var active = state.activeTab === 'brand' ? 'brand' : 'store';
+    var storeBtn = document.getElementById('s1-tab-store');
+    var brandBtn = document.getElementById('s1-tab-brand');
+    var storePanel = document.getElementById('s1-panel-store');
+    var brandPanel = document.getElementById('s1-panel-brand');
+    var hintEl = document.getElementById('s1-cat-tab-hint');
+
+    if (storeBtn) {
+      var isStore = active === 'store';
+      storeBtn.classList.toggle('is-active', isStore);
+      storeBtn.setAttribute('aria-selected', isStore ? 'true' : 'false');
+      storeBtn.setAttribute('tabindex', isStore ? '0' : '-1');
+    }
+    if (brandBtn) {
+      var isBrand = active === 'brand';
+      brandBtn.classList.toggle('is-active', isBrand);
+      brandBtn.setAttribute('aria-selected', isBrand ? 'true' : 'false');
+      brandBtn.setAttribute('tabindex', isBrand ? '0' : '-1');
+    }
+    if (storePanel) storePanel.hidden = active !== 'store';
+    if (brandPanel) brandPanel.hidden = active !== 'brand';
+    if (hintEl) {
+      hintEl.textContent = active === 'brand'
+        ? 'Menampilkan performa per brand: Sales, Achievement & Heatmap'
+        : 'Menampilkan performa per toko: Achievement & Contribution';
+    }
+  }
+
+  function setActiveTab(nextTab, opts) {
+    var target = nextTab === 'brand' ? 'brand' : 'store';
+    var changed = target !== state.activeTab;
+    state.activeTab = target;
+    applyActiveTabUi();
+
+    if (!changed && !(opts && opts.force)) return;
+    if (!lastSectionData) return;
+
+    if (typeof SPVDash.Exporter.resizeCharts === 'function') {
+      SPVDash.Exporter.resizeCharts(TAB_CHART_IDS[target]);
+    }
+    renderTabCharts(target, lastSectionData);
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        if (state.activeTab !== target) return;
+        if (typeof SPVDash.Exporter.resizeCharts === 'function') {
+          SPVDash.Exporter.resizeCharts(TAB_CHART_IDS[target]);
+        }
+        if (target === 'brand' && lastSectionData && lastSectionData.brandHeatmap) {
+          var hmDom = document.getElementById('chart-s1-heatmap');
+          if (hmDom && !hmDom.hidden && hmDom.clientWidth > 0 &&
+            (hmDom.clientWidth !== lastHeatmapBox.w || hmDom.clientHeight !== lastHeatmapBox.h)) {
+            renderBrandHeatmapChart(lastSectionData.brandHeatmap);
+          }
+        }
+      });
+    }
   }
 
   function updateAll() {
@@ -2324,7 +2401,8 @@
       var found = currentDataset.storeList.find(function (s) { return s.key === state.store; });
       if (found) storeLabel = found.name;
     }
-    return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) + ' | Toko: ' + storeLabel;
+    var tabLabel = state.activeTab === 'brand' ? 'Brand' : 'Store';
+    return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) + ' | Toko: ' + storeLabel + ' | Tab: ' + tabLabel;
   }
 
   function bindEvents() {
@@ -2333,37 +2411,76 @@
     var loBtn = document.getElementById('spot-low-btn');
     var arTbody = document.getElementById('ar-tbody');
     var hmBrandsWrap = document.getElementById('s1-hm-brands');
+    var tabList = document.getElementById('s1-cat-tablist');
     var exportBtn = document.getElementById('export-s1-btn');
 
-    hiBtn.addEventListener('click', function () {
-      if (!lastSectionData || !lastSectionData.dailyTrend.highestDay) return;
-      state.dailyHighlight = state.dailyHighlight === 'high' ? null : 'high';
-      renderChart2DailyTrend(lastSectionData.dailyTrend);
-    });
+    if (tabList) {
+      tabList.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-s1-tab]') : null;
+        if (!btn) return;
+        setActiveTab(btn.getAttribute('data-s1-tab'));
+      });
 
-    loBtn.addEventListener('click', function () {
-      if (!lastSectionData || !lastSectionData.dailyTrend.lowestDay) return;
-      state.dailyHighlight = state.dailyHighlight === 'low' ? null : 'low';
-      renderChart2DailyTrend(lastSectionData.dailyTrend);
-    });
+      tabList.addEventListener('keydown', function (ev) {
+        var key = ev.key;
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        var tabs = Array.prototype.slice.call(tabList.querySelectorAll('[data-s1-tab]'));
+        if (!tabs.length) return;
+        var curIdx = tabs.indexOf(document.activeElement);
+        if (curIdx === -1) {
+          curIdx = tabs.findIndex(function (t) { return t.getAttribute('data-s1-tab') === state.activeTab; });
+        }
+        var nextIdx = curIdx;
+        if (key === 'Home') nextIdx = 0;
+        else if (key === 'End') nextIdx = tabs.length - 1;
+        else if (key === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+        else if (key === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+        ev.preventDefault();
+        var nextBtn = tabs[nextIdx];
+        if (nextBtn) {
+          setActiveTab(nextBtn.getAttribute('data-s1-tab'));
+          if (typeof nextBtn.focus === 'function') nextBtn.focus();
+        }
+      });
+    }
 
-    arTbody.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('[data-vas-toggle]');
-      if (!btn || !lastSectionData) return;
-      var key = btn.getAttribute('data-vas-toggle');
-      state.expandedVas[key] = !state.expandedVas[key];
-      renderChart4AttachRate(lastSectionData.attachRate);
-    });
+    if (hiBtn) {
+      hiBtn.addEventListener('click', function () {
+        if (!lastSectionData || !lastSectionData.dailyTrend.highestDay) return;
+        state.dailyHighlight = state.dailyHighlight === 'high' ? null : 'high';
+        renderChart2DailyTrend(lastSectionData.dailyTrend);
+      });
+    }
 
-    hmBrandsWrap.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('[data-hm-brand]');
-      if (!btn) return;
-      var nextBrand = btn.getAttribute('data-hm-brand');
-      if (nextBrand === state.heatmapBrand) return;
-      state.heatmapBrand = nextBrand;
-      renderHeatmapBrandPills();
-      updateAll();
-    });
+    if (loBtn) {
+      loBtn.addEventListener('click', function () {
+        if (!lastSectionData || !lastSectionData.dailyTrend.lowestDay) return;
+        state.dailyHighlight = state.dailyHighlight === 'low' ? null : 'low';
+        renderChart2DailyTrend(lastSectionData.dailyTrend);
+      });
+    }
+
+    if (arTbody) {
+      arTbody.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-vas-toggle]') : null;
+        if (!btn || !lastSectionData) return;
+        var key = btn.getAttribute('data-vas-toggle');
+        state.expandedVas[key] = !state.expandedVas[key];
+        renderChart4AttachRate(lastSectionData.attachRate);
+      });
+    }
+
+    if (hmBrandsWrap) {
+      hmBrandsWrap.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-hm-brand]') : null;
+        if (!btn) return;
+        var nextBrand = btn.getAttribute('data-hm-brand');
+        if (nextBrand === state.heatmapBrand) return;
+        state.heatmapBrand = nextBrand;
+        renderHeatmapBrandPills();
+        updateAll();
+      });
+    }
 
     for (var i = 0; i < dowBtns.length; i++) {
       dowBtns[i].addEventListener('click', function (ev) {
@@ -2381,29 +2498,33 @@
       });
     }
 
-    exportBtn.addEventListener('click', async function () {
-      exportBtn.disabled = true;
-      try {
-        var secEl = document.getElementById('section-sales');
-        await SPVDash.Exporter.exportSectionPng(secEl, {
-          title: '1. Sales Overview',
-          filtersText: getFiltersText(),
-          updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
-          fileName: 'SPV-1-Sales-Overview-' + state.year + '.png'
-        });
-        SPVDash.Motion.toast('Export PNG 1. Sales Overview berhasil.', 'success');
-      } catch (err) {
-        SPVDash.Motion.toast(err.message || 'Gagal mengekspor 1. Sales Overview.', 'error');
-      } finally {
-        exportBtn.disabled = false;
-      }
-    });
+    if (exportBtn) {
+      exportBtn.addEventListener('click', async function () {
+        exportBtn.disabled = true;
+        try {
+          var secEl = document.getElementById('section-sales');
+          await SPVDash.Exporter.exportSectionPng(secEl, {
+            title: '1. Sales Overview',
+            filtersText: getFiltersText(),
+            updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
+            fileName: 'SPV-1-Sales-Overview-' + state.year + '.png'
+          });
+          SPVDash.Motion.toast('Export PNG 1. Sales Overview berhasil.', 'success');
+        } catch (err) {
+          SPVDash.Motion.toast(err.message || 'Gagal mengekspor 1. Sales Overview.', 'error');
+        } finally {
+          exportBtn.disabled = false;
+        }
+      });
+    }
 
     var resizeTimer = null;
     function scheduleHeatmapReflow(delay) {
+      if (state.activeTab !== 'brand') return;
       if (!lastSectionData || !lastSectionData.brandHeatmap) return;
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
+        if (state.activeTab !== 'brand') return;
         var hmDom = document.getElementById('chart-s1-heatmap');
         if (!hmDom || hmDom.hidden || hmDom.clientWidth <= 0) return;
         if (hmDom.clientWidth === lastHeatmapBox.w && hmDom.clientHeight === lastHeatmapBox.h) return;
@@ -2436,6 +2557,7 @@
       eventsBound = true;
     }
     state.dailyHighlight = null;
+    applyActiveTabUi();
     syncFromGlobalFilters(dataset, gf);
     updateAll();
   }
@@ -2451,6 +2573,8 @@
     mount: mount,
     setGlobalFilters: setGlobalFilters,
     refreshTheme: refreshTheme,
+    setActiveTab: setActiveTab,
+    getActiveTab: function () { return state.activeTab; },
     getState: function () { return Object.assign({}, state, { months: state.months.slice() }); },
     getLastData: function () { return lastSectionData; }
   };

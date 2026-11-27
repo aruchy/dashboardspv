@@ -39,11 +39,39 @@
     delete chartRegistry[chartId];
   }
 
+  function isDomVisible(el) {
+    if (!el) return false;
+    var cur = el;
+    while (cur && cur.nodeType === 1) {
+      if (cur.hidden) return false;
+      if (cur.style && cur.style.display === 'none') return false;
+      cur = cur.parentNode;
+    }
+    if (typeof el.getClientRects === 'function') {
+      var rects = el.getClientRects();
+      if (!rects || rects.length === 0) return false;
+    }
+    if (typeof el.clientWidth === 'number' && typeof el.clientHeight === 'number') {
+      if (el.clientWidth <= 0 || el.clientHeight <= 0) return false;
+    }
+    return true;
+  }
+
   function resizeAll() {
     var keys = Object.keys(chartRegistry);
     for (var i = 0; i < keys.length; i++) {
       var inst = chartRegistry[keys[i]];
-      if (inst && !inst.isDisposed()) {
+      if (inst && !inst.isDisposed() && isDomVisible(inst.getDom())) {
+        try { inst.resize(); } catch (e) {}
+      }
+    }
+  }
+
+  function resizeCharts(chartIds) {
+    if (!Array.isArray(chartIds)) return;
+    for (var i = 0; i < chartIds.length; i++) {
+      var inst = chartRegistry[chartIds[i]];
+      if (inst && !inst.isDisposed() && isDomVisible(inst.getDom())) {
         try { inst.resize(); } catch (e) {}
       }
     }
@@ -71,7 +99,7 @@
     var chartNodes = sectionEl.querySelectorAll('[data-chart-id]');
     for (var i = 0; i < chartNodes.length; i++) {
       var node = chartNodes[i];
-      if (node.hidden) continue;
+      if (!isDomVisible(node)) continue;
       var cid = node.dataset.chartId;
       var inst = chartRegistry[cid];
       if (!inst || inst.isDisposed()) continue;
@@ -91,7 +119,7 @@
         }
       } catch (e) {}
       var canvas = node.querySelector('canvas');
-      if (canvas) {
+      if (canvas && canvas.width > 0 && canvas.height > 0) {
         try {
           snapshots[cid] = {
             dataUrl: canvas.toDataURL('image/png'),
@@ -142,6 +170,11 @@
       windowWidth: targetWidth + 40,
       scrollX: 0,
       scrollY: 0,
+      ignoreElements: function (el) {
+        if (!el || el.nodeType !== 1) return false;
+        if (el.hidden && el.getAttribute && el.getAttribute('role') === 'tabpanel') return true;
+        return false;
+      },
       onclone: function (clonedDoc) {
         clonedDoc.documentElement.setAttribute('data-theme', cfg.getTheme());
         var clonedSec = sectionEl.id
@@ -155,6 +188,11 @@
         clonedSec.style.margin = '0';
         clonedSec.style.opacity = '1';
         clonedSec.style.transform = 'none';
+
+        var hiddenTabs = clonedSec.querySelectorAll('[role="tabpanel"][hidden]');
+        for (var hi = 0; hi < hiddenTabs.length; hi++) {
+          hiddenTabs[hi].remove();
+        }
 
         var chartNodes = clonedSec.querySelectorAll('[data-chart-id]');
         for (var i = 0; i < chartNodes.length; i++) {
@@ -199,6 +237,8 @@
     getOrInitChart: getOrInitChart,
     disposeChart: disposeChart,
     resizeAll: resizeAll,
+    resizeCharts: resizeCharts,
+    isDomVisible: isDomVisible,
     exportSectionPng: exportSectionPng
   };
 })(typeof window !== 'undefined' ? window : globalThis);
