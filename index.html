@@ -1633,7 +1633,9 @@ a {
 .is-exporting .brand-legend-table-wrap,
 .is-exporting .monthly-summary-card,
 .is-exporting .weekly-narrative-card,
-.is-exporting .s1-cat-tablist {
+.is-exporting .s1-cat-tablist,
+.is-exporting .s3-bb-brand-card,
+.is-exporting .s3-bb-board-shell {
   background: var(--solid-card) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -2256,6 +2258,187 @@ a {
   display: none !important;
 }
 
+/* Section 3 Building Block Board & Brand Summary Strip */
+.s3-bb-summary-grid[hidden],
+.s3-bb-legend[hidden],
+.s3-bb-board-shell[hidden],
+#s3-brand-filter-field[hidden],
+#s3-mobile-filter-toggle[hidden] {
+  display: none !important;
+}
+
+.s3-bb-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.s3-bb-brand-card {
+  background: var(--glass-card-bg);
+  background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  border-left: 4px solid var(--bb-brand-color, var(--primary));
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.s3-bb-brand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.s3-bb-brand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.s3-bb-brand-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.s3-bb-cov-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.s3-bb-cov-pill--full {
+  color: var(--success);
+  background-color: var(--success-bg);
+}
+
+.s3-bb-cov-pill--partial {
+  color: var(--warning);
+  background-color: var(--warning-bg);
+}
+
+.s3-bb-cov-pill--none {
+  color: var(--danger);
+  background-color: var(--danger-bg);
+}
+
+.s3-bb-brand-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.s3-bb-metric-lbl {
+  display: block;
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.s3-bb-metric-val {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.s3-bb-brand-sub {
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s3-bb-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  overflow: hidden;
+}
+
+.s3-bb-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--bb-brand-color, var(--primary));
+  transition: width var(--dur-med) var(--ease-smooth);
+}
+
+.s3-bb-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.s3-bb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.s3-bb-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.s3-bb-legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.s3-bb-legend-count {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.s3-bb-board-shell {
+  border-radius: var(--radius-md);
+  padding: 6px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(4, 11, 24, 0.42);
+  overflow: hidden;
+}
+
+[data-theme="light"] .s3-bb-board-shell {
+  background: rgba(218, 232, 248, 0.52);
+}
+
+[data-theme="light"] .s3-bb-brand-swatch,
+[data-theme="light"] .s3-bb-legend-swatch {
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
 .monthly-summary-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2464,6 +2647,7 @@ a {
 .chart-box--compact { height: 290px; }
 .chart-box--heatmap { height: 545px; }
 .chart-box--treemap { height: 420px; }
+.chart-box--bblock { width: 100%; height: 470px; overflow: hidden; }
 .chart-box--radar { height: 360px; }
 
 /* Spotlight Cards below Chart 2 */
@@ -3862,7 +4046,12 @@ a {
   .chart-box--pie { height: 300px; }
   .chart-box--heatmap { height: 430px; }
   .chart-box--treemap { height: 350px; }
+  .chart-box--bblock { height: 380px; }
   .chart-box--radar { height: 300px; }
+
+  .s3-bb-summary-grid {
+    grid-template-columns: 1fr;
+  }
 
   .weekly-period-bar,
   .weekly-mover-toolbar {
@@ -4830,13 +5019,13 @@ a {
               </div>
               <div class="section-controls-wrap no-export">
                 <div class="section-mobile-bar">
-                  <button type="button" class="btn btn--secondary section-filter-toggle" data-filter-toggle="s3-controls" aria-expanded="false" aria-controls="s3-controls">
+                  <button type="button" id="s3-mobile-filter-toggle" class="btn btn--secondary section-filter-toggle" data-filter-toggle="s3-controls" aria-expanded="false" aria-controls="s3-controls">
                     <span class="filter-toggle-text">Filter</span>
                   </button>
                   <button type="button" class="btn btn--export" onclick="document.getElementById('export-s3-btn').click()">Export PNG</button>
                 </div>
                 <div id="s3-controls" class="section-controls">
-                  <div class="filter-field">
+                  <div id="s3-brand-filter-field" class="filter-field">
                     <label for="s3-brand" class="filter-label">Brand</label>
                     <select id="s3-brand" class="select filter-select-brand"></select>
                   </div>
@@ -4845,6 +5034,16 @@ a {
               </div>
             </header>
 
+            <div class="s1-cat-tabs-block">
+              <div class="s1-cat-tabs-bar">
+                <div id="s3-cat-tablist" class="s1-cat-tablist" role="tablist" aria-label="Panel Section Stock">
+                  <button type="button" id="s3-tab-stock" class="s1-cat-tab is-active" role="tab" data-s3-tab="stock" aria-selected="true" aria-controls="s3-panel-stock" tabindex="0">Stock &amp; Runrate</button>
+                  <button type="button" id="s3-tab-bblock" class="s1-cat-tab" role="tab" data-s3-tab="bblock" aria-selected="false" aria-controls="s3-panel-bblock" tabindex="-1">Building Block</button>
+                </div>
+                <span id="s3-cat-tab-hint" class="s1-cat-tab-hint">Menampilkan KPI stock, treemap SKU 2 &amp; runrate per kategori</span>
+              </div>
+
+              <div id="s3-panel-stock" class="s1-cat-panel" role="tabpanel" aria-labelledby="s3-tab-stock" data-s3-panel="stock">
             <!-- Summary KPIs -->
             <div class="kpi-grid kpi-grid--4" style="margin-bottom:16px;">
               <div class="kpi-card kpi-card--featured">
@@ -5071,6 +5270,33 @@ a {
                   <p class="empty-state-desc">Tidak ditemukan data LAPTOP yang cocok.</p>
                 </div>
               </article>
+            </div>
+              </div>
+
+              <div id="s3-panel-bblock" class="s1-cat-panel" role="tabpanel" aria-labelledby="s3-tab-bblock" data-s3-panel="bblock" hidden>
+                <div id="s3-bb-summary-grid" class="s3-bb-summary-grid" aria-label="Ringkasan kekurangan target per brand" hidden></div>
+                <article class="chart-card">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Papan Building Block (SKU 2 Berstok)</h3>
+                      <p class="chart-subtitle">Blok SKU 2 lintas brand diurutkan dari rata-rata Net 3 bulan sebelumnya (stok &gt; 0) untuk menutup kekurangan target</p>
+                    </div>
+                    <div class="s3-bb-chips">
+                      <span id="s3-bb-window-chip" class="pill-chip tabular-nums">-</span>
+                      <span id="s3-bb-total-chip" class="pill-chip pill-chip--amber tabular-nums">-</span>
+                    </div>
+                  </div>
+                  <div id="s3-bb-legend" class="s3-bb-legend" aria-label="Legenda warna brand" hidden></div>
+                  <div id="s3-bb-board-shell" class="s3-bb-board-shell">
+                    <div id="chart-s3-bblock" class="chart-box chart-box--bblock" data-chart-id="chart-s3-bblock" role="img" aria-label="Papan Building Block kontribusi SKU 2 lintas brand"></div>
+                  </div>
+                  <div id="empty-s3-bblock" class="empty-state" hidden>
+                    <p id="empty-s3-bblock-title" class="empty-state-title">Semua target brand sudah tercapai</p>
+                    <p id="empty-s3-bblock-desc" class="empty-state-desc">Tidak ada brand yang kekurangan target pada periode dan toko terpilih.</p>
+                  </div>
+                  <div id="s3-bb-footnote" class="unpriced-footnote tabular-nums">-</div>
+                </article>
+              </div>
             </div>
 
             <div class="export-footer">

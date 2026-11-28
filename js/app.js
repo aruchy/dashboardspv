@@ -26,7 +26,7 @@
       ]
     },
     { id: 'section-sku', name: 'Section2', chartIds: ['chart-s2-qty', 'chart-s2-val'] },
-    { id: 'section-stock', name: 'Section3', chartIds: ['chart-s3-treemap'] },
+    { id: 'section-stock', name: 'Section3', chartIds: ['chart-s3-treemap', 'chart-s3-bblock'] },
     { id: 'section-salesman', name: 'Section4', chartIds: [] },
     { id: 'section-payment', name: 'Section5', chartIds: ['chart-s5-monthly', 'chart-s5-bank', 'chart-s5-sku2'] },
     { id: 'section-weekly', name: 'Section6', chartIds: ['chart-s6-brand-wow'] }

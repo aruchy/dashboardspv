@@ -1387,6 +1387,271 @@
     };
   }
 
+  function getSection3BuildingBlockData(dataset, filters) {
+    var cfg = getConfig();
+    var yearsAvail = dataset.meta.years || [];
+    var fallbackYear = yearsAvail.length ? yearsAvail[yearsAvail.length - 1] : 2026;
+    var year = Number((filters && filters.year) || fallbackYear);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters && (filters.months || filters.month), availMonths[availMonths.length - 1]);
+    var selectedMonths = msel.list;
+    var monthSet = msel.set;
+
+    var storeKey = (filters && filters.store) || 'ALL';
+    var storeId = getStoreIdByKey(dataset, storeKey);
+
+    // 1. Target & Actual per brand for selected months + store (same basis as Section 1)
+    var brandTargetMap = Object.create(null);
+    var brandActualMap = Object.create(null);
+    for (var bi = 0; bi < cfg.SEVEN_BRANDS.length; bi++) {
+      var bkInit = cfg.SEVEN_BRANDS[bi];
+      brandTargetMap[bkInit] = 0;
+      brandActualMap[bkInit] = 0;
+    }
+
+    var hasTargetForPeriod = false;
+    var targets = dataset.targets || [];
+    for (var ti = 0; ti < targets.length; ti++) {
+      var tg = targets[ti];
+      if (tg.year !== year || !monthSet[tg.month]) continue;
+      if (storeId !== -1 && tg.storeId !== storeId) continue;
+
+      var rowHasTarget = (tg.totalTarget || 0) > 0;
+      for (var bti = 0; bti < cfg.SEVEN_BRANDS.length; bti++) {
+        var bKeyT = cfg.SEVEN_BRANDS[bti];
+        var bValT = (tg.brands && tg.brands[bKeyT]) || 0;
+        if (bValT > 0) rowHasTarget = true;
+        brandTargetMap[bKeyT] += bValT;
+      }
+      if (rowHasTarget) hasTargetForPeriod = true;
+    }
+
+    var smb = dataset.salesMonthBrand || [];
+    for (var mbi = 0; mbi < smb.length; mbi++) {
+      var mbr = smb[mbi];
+      if (mbr[0] !== year || !monthSet[mbr[1]]) continue;
+      if (storeId !== -1 && mbr[2] !== storeId) continue;
+      var bKeyA = dataset.brandList[mbr[3]] ? dataset.brandList[mbr[3]].key : '';
+      if (brandActualMap[bKeyA] !== undefined) {
+        brandActualMap[bKeyA] += mbr[4];
+      }
+    }
+
+    var deficitBrands = [];
+    var deficitBrandSet = Object.create(null);
+    for (var dbi = 0; dbi < cfg.SEVEN_BRANDS.length; dbi++) {
+      var bKeyD = cfg.SEVEN_BRANDS[dbi];
+      var targetVal = brandTargetMap[bKeyD] || 0;
+      var actualVal = brandActualMap[bKeyD] || 0;
+      var deficitVal = targetVal > 0 ? (targetVal - actualVal) : 0;
+      if (targetVal > 0 && deficitVal > 0) {
+        deficitBrandSet[bKeyD] = true;
+        deficitBrands.push({
+          brand: bKeyD,
+          target: targetVal,
+          actual: actualVal,
+          deficit: deficitVal,
+          achPct: (actualVal / targetVal) * 100
+        });
+      }
+    }
+    deficitBrands.sort(function (a, b) {
+      return b.deficit - a.deficit || a.brand.localeCompare(b.brand, 'id');
+    });
+
+    // 2. Prior 3 calendar months before earliest selected month
+    var anchorMonth = selectedMonths[0];
+    var priorMonths = [];
+    var priorMonthSet = Object.create(null);
+    for (var off = 3; off >= 1; off--) {
+      var pm = anchorMonth - off;
+      var py = year;
+      while (pm <= 0) {
+        pm += 12;
+        py -= 1;
+      }
+      var availForPy = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[py]) || [];
+      if (availForPy.indexOf(pm) !== -1) {
+        priorMonths.push({ year: py, month: pm });
+        priorMonthSet[py + '|' + pm] = true;
+      }
+    }
+    var priorDivisor = priorMonths.length;
+    var priorWindowLabel = '-';
+    if (priorMonths.length === 1) {
+      priorWindowLabel = (cfg.MONTH_NAMES_ID[priorMonths[0].month - 1] || String(priorMonths[0].month)) + ' ' + priorMonths[0].year;
+    } else if (priorMonths.length > 1) {
+      var pFirst = priorMonths[0];
+      var pLast = priorMonths[priorMonths.length - 1];
+      var fName = cfg.MONTH_NAMES_ID[pFirst.month - 1] || String(pFirst.month);
+      var lName = cfg.MONTH_NAMES_ID[pLast.month - 1] || String(pLast.month);
+      priorWindowLabel = pFirst.year === pLast.year
+        ? (fName + ' - ' + lName + ' ' + pLast.year)
+        : (fName + ' ' + pFirst.year + ' - ' + lName + ' ' + pLast.year);
+    }
+
+    // 3. Available Stock per (brandKey, sku2Id) respecting active Store filter
+    var stockByKey = Object.create(null);
+    var cat2ByKey = Object.create(null);
+    var stockAgg = dataset.stockAgg || [];
+    for (var si = 0; si < stockAgg.length; si++) {
+      var sr = stockAgg[si];
+      if (storeId !== -1 && sr[0] !== storeId) continue;
+      if (sr[1] === -1 || sr[4] === -1 || sr[5] <= 0) continue;
+      var sBrandKey = dataset.brandList[sr[1]] ? dataset.brandList[sr[1]].key : '';
+      if (!sBrandKey) continue;
+      var skKey = sBrandKey + '|' + sr[4];
+      stockByKey[skKey] = (stockByKey[skKey] || 0) + sr[5];
+      if (!cat2ByKey[skKey] && sr[2]) cat2ByKey[skKey] = sr[2];
+    }
+
+    // 4. Prior 3-month DEVICE Sales per (brandKey, sku2Id) for deficit brands only
+    var sales3mMap = Object.create(null);
+    if (deficitBrands.length > 0 && priorDivisor > 0) {
+      var cube = dataset.salesSalesmanSku2 || [];
+      for (var ci = 0; ci < cube.length; ci++) {
+        var r = cube[ci];
+        if (r[5] !== 0) continue; // DEVICE only
+        if (!priorMonthSet[r[0] + '|' + r[1]]) continue;
+        if (storeId !== -1 && r[2] !== storeId) continue;
+        if (r[4] === -1 || r[6] === -1) continue;
+        var rBrandKey = dataset.brandList[r[4]] ? dataset.brandList[r[4]].key : '';
+        if (!deficitBrandSet[rBrandKey]) continue;
+
+        var cKey = rBrandKey + '|' + r[6];
+        var acc = sales3mMap[cKey];
+        if (!acc) {
+          var s2Meta = dataset.sku2List[r[6]];
+          acc = {
+            key: cKey,
+            brand: rBrandKey,
+            sku2Id: r[6],
+            sku2: s2Meta ? s2Meta.name : String(r[6]),
+            sumNet: 0,
+            sumQty: 0
+          };
+          sales3mMap[cKey] = acc;
+        }
+        acc.sumNet += r[8];
+        acc.sumQty += r[7];
+      }
+    }
+
+    // 5. Per-brand candidate sorting, stock capping, and greedy deficit-covering selection
+    var salesCandidates = Object.values(sales3mMap);
+    var brandSummaries = [];
+    var allBricks = [];
+    var totalDeficit = 0;
+    var totalContrib = 0;
+    var cappedBlockCount = 0;
+
+    for (var di = 0; di < deficitBrands.length; di++) {
+      var db = deficitBrands[di];
+      totalDeficit += db.deficit;
+
+      var brandCands = [];
+      for (var sci = 0; sci < salesCandidates.length; sci++) {
+        var sc = salesCandidates[sci];
+        if (sc.brand !== db.brand) continue;
+        var availStock = stockByKey[sc.key] || 0;
+        if (availStock <= 0) continue;
+        var avgNet3m = sc.sumNet / priorDivisor;
+        if (!Number.isFinite(avgNet3m) || avgNet3m <= 0) continue;
+
+        var avgQty3m = sc.sumQty / priorDivisor;
+        var isStockCapped = avgQty3m > 0 && availStock < avgQty3m;
+        var effectiveQty = isStockCapped ? availStock : avgQty3m;
+        var contrib = isStockCapped ? avgNet3m * (availStock / avgQty3m) : avgNet3m;
+        if (!Number.isFinite(contrib) || contrib <= 0) continue;
+
+        brandCands.push({
+          brand: db.brand,
+          sku2Id: sc.sku2Id,
+          sku2: sc.sku2,
+          cat2: cat2ByKey[sc.key] || '',
+          avgNet3m: avgNet3m,
+          avgQty3m: avgQty3m,
+          stock: availStock,
+          effectiveQty: effectiveQty,
+          isStockCapped: isStockCapped,
+          contrib: contrib,
+          deficitForBrand: db.deficit,
+          shareOfBrandDeficitPct: db.deficit > 0 ? (contrib / db.deficit) * 100 : 0,
+          shareOfBoardPct: 0
+        });
+      }
+
+      brandCands.sort(function (a, b) {
+        return b.avgNet3m - a.avgNet3m || b.stock - a.stock || a.sku2.localeCompare(b.sku2, 'id');
+      });
+
+      var cumContrib = 0;
+      var pickedCount = 0;
+      var brandCappedCount = 0;
+      for (var pi = 0; pi < brandCands.length; pi++) {
+        if (cumContrib >= db.deficit) break;
+        var item = brandCands[pi];
+        cumContrib += item.contrib;
+        pickedCount++;
+        if (item.isStockCapped) {
+          brandCappedCount++;
+          cappedBlockCount++;
+        }
+        allBricks.push(item);
+      }
+      totalContrib += cumContrib;
+
+      brandSummaries.push({
+        brand: db.brand,
+        target: db.target,
+        actual: db.actual,
+        deficit: db.deficit,
+        achPct: db.achPct,
+        contribTotal: cumContrib,
+        coveragePct: db.deficit > 0 ? (cumContrib / db.deficit) * 100 : 0,
+        blockCount: pickedCount,
+        cappedCount: brandCappedCount,
+        isFullyCovered: cumContrib >= db.deficit
+      });
+    }
+
+    allBricks.sort(function (a, b) {
+      return b.contrib - a.contrib || b.avgNet3m - a.avgNet3m || a.sku2.localeCompare(b.sku2, 'id');
+    });
+
+    for (var bri = 0; bri < allBricks.length; bri++) {
+      allBricks[bri].shareOfBoardPct = totalContrib > 0 ? (allBricks[bri].contrib / totalContrib) * 100 : 0;
+    }
+
+    var emptyReason = null;
+    if (!hasTargetForPeriod) {
+      emptyReason = 'no-target';
+    } else if (!brandSummaries.length) {
+      emptyReason = 'all-achieved';
+    } else if (priorDivisor === 0) {
+      emptyReason = 'no-history';
+    } else if (!allBricks.length) {
+      emptyReason = 'no-stocked-candidates';
+    }
+
+    return {
+      selectedMonths: selectedMonths,
+      year: year,
+      storeKey: storeKey,
+      hasTargetForPeriod: hasTargetForPeriod,
+      priorMonths: priorMonths,
+      priorDivisor: priorDivisor,
+      priorWindowLabel: priorWindowLabel,
+      brandSummaries: brandSummaries,
+      bricks: allBricks,
+      totalDeficit: totalDeficit,
+      totalContrib: totalContrib,
+      overallCoveragePct: totalDeficit > 0 ? (totalContrib / totalDeficit) * 100 : 0,
+      cappedBlockCount: cappedBlockCount,
+      emptyReason: emptyReason
+    };
+  }
+
   /* ------------------------------------------------------------------------
      Section 4: Frontliner (Salesman x Year x Month x SKU 2 Table)
      Supports Global Store filter + Dynamic Brand list per Category 3 + Contribution %
@@ -2315,6 +2580,7 @@
     getSection1Data: getSection1Data,
     getSection2Data: getSection2Data,
     getSection3Data: getSection3Data,
+    getSection3BuildingBlockData: getSection3BuildingBlockData,
     getSection4Data: getSection4Data,
     getSection4AvailableBrands: getSection4AvailableBrands,
     getSection4AchievementData: getSection4AchievementData,
