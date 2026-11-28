@@ -566,4 +566,397 @@
     assertLibrary: assertLibrary,
     sha256Hex: sha256Hex
   };
+
+  /* ------------------------------------------------------------------------
+     Shared Squarified Brick Board Helpers (Section 3 & Section 5)
+     ------------------------------------------------------------------------ */
+
+  var BB_PALETTE_DARK = {
+    APPLE: { fill: '#475569', bevel: '#CBD5E1', shade: '#1E293B', text: '#FFFFFF' },
+    SAMSUNG: { fill: '#0369A1', bevel: '#38BDF8', shade: '#0C4A6E', text: '#FFFFFF' },
+    HUAWEI: { fill: '#BE123C', bevel: '#FB7185', shade: '#881337', text: '#FFFFFF' },
+    OPPO: { fill: '#047857', bevel: '#34D399', shade: '#064E3B', text: '#FFFFFF' },
+    VIVO: { fill: '#1D4ED8', bevel: '#60A5FA', shade: '#1E3A8A', text: '#FFFFFF' },
+    XIAOMI: { fill: '#C2410C', bevel: '#F58220', shade: '#7C2D12', text: '#FFFFFF' },
+    INFINIX: { fill: '#6D28D9', bevel: '#A78BFA', shade: '#4C1D95', text: '#FFFFFF' }
+  };
+
+  var BB_PALETTE_LIGHT = {
+    APPLE: { fill: '#1E293B', bevel: '#64748B', shade: '#0F172A', text: '#FFFFFF' },
+    SAMSUNG: { fill: '#0369A1', bevel: '#38BDF8', shade: '#075985', text: '#FFFFFF' },
+    HUAWEI: { fill: '#BE123C', bevel: '#FB7185', shade: '#9F1239', text: '#FFFFFF' },
+    OPPO: { fill: '#0F766E', bevel: '#2DD4BF', shade: '#115E59', text: '#FFFFFF' },
+    VIVO: { fill: '#2563EB', bevel: '#60A5FA', shade: '#1D4ED8', text: '#FFFFFF' },
+    XIAOMI: { fill: '#C8500A', bevel: '#FB923C', shade: '#9A3412', text: '#FFFFFF' },
+    INFINIX: { fill: '#6D28D9', bevel: '#A78BFA', shade: '#5B21B6', text: '#FFFFFF' }
+  };
+
+  var BB_FALLBACK_PALETTE = [
+    { fill: '#0F766E', bevel: '#2DD4BF', shade: '#134E4A', text: '#FFFFFF' },
+    { fill: '#4338CA', bevel: '#818CF8', shade: '#312E81', text: '#FFFFFF' },
+    { fill: '#B45309', bevel: '#FBBF24', shade: '#78350F', text: '#FFFFFF' },
+    { fill: '#9D174D', bevel: '#F472B6', shade: '#831843', text: '#FFFFFF' }
+  ];
+
+  var BANK_PALETTE_DARK = {
+    'BCA': { fill: '#1D4ED8', bevel: '#60A5FA', shade: '#1E3A8A', text: '#FFFFFF' },
+    'MANDIRI': { fill: '#0369A1', bevel: '#38BDF8', shade: '#0C4A6E', text: '#FFFFFF' },
+    'BRI': { fill: '#0284C7', bevel: '#7DD3FC', shade: '#075985', text: '#FFFFFF' },
+    'BNI': { fill: '#0F766E', bevel: '#2DD4BF', shade: '#134E4A', text: '#FFFFFF' },
+    'CASH': { fill: '#047857', bevel: '#34D399', shade: '#064E3B', text: '#FFFFFF' },
+    'KREDIVO': { fill: '#BE123C', bevel: '#FB7185', shade: '#881337', text: '#FFFFFF' },
+    'INDODANA': { fill: '#6D28D9', bevel: '#A78BFA', shade: '#4C1D95', text: '#FFFFFF' },
+    'BLIBLI INSTORE': { fill: '#4338CA', bevel: '#818CF8', shade: '#312E81', text: '#FFFFFF' },
+    'HCI': { fill: '#C2410C', bevel: '#FB923C', shade: '#7C2D12', text: '#FFFFFF' },
+    'TRADE IN': { fill: '#B45309', bevel: '#FBBF24', shade: '#78350F', text: '#FFFFFF' },
+    '0 (UNKNOWN)': { fill: '#475569', bevel: '#CBD5E1', shade: '#1E293B', text: '#FFFFFF' },
+    'CIMB NIAGA': { fill: '#9F1239', bevel: '#FDA4AF', shade: '#881337', text: '#FFFFFF' },
+    'BSI': { fill: '#065F46', bevel: '#6EE7B7', shade: '#064E3B', text: '#FFFFFF' },
+    'JENIUS': { fill: '#0E7490', bevel: '#22D3EE', shade: '#164E63', text: '#FFFFFF' },
+    'AKULAKU': { fill: '#A21CAF', bevel: '#E879F9', shade: '#701A75', text: '#FFFFFF' },
+    'PERMATA': { fill: '#3F6212', bevel: '#A3E635', shade: '#1A2E05', text: '#FFFFFF' },
+    'MEGA': { fill: '#3730A3', bevel: '#A5B4FC', shade: '#1E1B4B', text: '#FFFFFF' },
+    'DEBIT': { fill: '#1E40AF', bevel: '#93C5FD', shade: '#1E3A8A', text: '#FFFFFF' },
+    'DANAMON': { fill: '#9A3412', bevel: '#FDBA74', shade: '#7C2D12', text: '#FFFFFF' },
+    'BANK ASING': { fill: '#334155', bevel: '#94A3B8', shade: '#0F172A', text: '#FFFFFF' }
+  };
+
+  var BANK_PALETTE_LIGHT = {
+    'BCA': { fill: '#1E40AF', bevel: '#60A5FA', shade: '#172554', text: '#FFFFFF' },
+    'MANDIRI': { fill: '#0369A1', bevel: '#38BDF8', shade: '#075985', text: '#FFFFFF' },
+    'BRI': { fill: '#0284C7', bevel: '#38BDF8', shade: '#0C4A6E', text: '#FFFFFF' },
+    'BNI': { fill: '#0F766E', bevel: '#2DD4BF', shade: '#115E59', text: '#FFFFFF' },
+    'CASH': { fill: '#047857', bevel: '#34D399', shade: '#065F46', text: '#FFFFFF' },
+    'KREDIVO': { fill: '#BE123C', bevel: '#FB7185', shade: '#9F1239', text: '#FFFFFF' },
+    'INDODANA': { fill: '#6D28D9', bevel: '#A78BFA', shade: '#5B21B6', text: '#FFFFFF' },
+    'BLIBLI INSTORE': { fill: '#4338CA', bevel: '#818CF8', shade: '#3730A3', text: '#FFFFFF' },
+    'HCI': { fill: '#C2410C', bevel: '#FB923C', shade: '#9A3412', text: '#FFFFFF' },
+    'TRADE IN': { fill: '#B45309', bevel: '#F59E0B', shade: '#78350F', text: '#FFFFFF' },
+    '0 (UNKNOWN)': { fill: '#334155', bevel: '#94A3B8', shade: '#0F172A', text: '#FFFFFF' },
+    'CIMB NIAGA': { fill: '#9F1239', bevel: '#FB7185', shade: '#881337', text: '#FFFFFF' },
+    'BSI': { fill: '#065F46', bevel: '#34D399', shade: '#022C22', text: '#FFFFFF' },
+    'JENIUS': { fill: '#0E7490', bevel: '#22D3EE', shade: '#155E75', text: '#FFFFFF' },
+    'AKULAKU': { fill: '#A21CAF', bevel: '#E879F9', shade: '#86198F', text: '#FFFFFF' },
+    'PERMATA': { fill: '#3F6212', bevel: '#84CC16', shade: '#365314', text: '#FFFFFF' },
+    'MEGA': { fill: '#3730A3', bevel: '#818CF8', shade: '#312E81', text: '#FFFFFF' },
+    'DEBIT': { fill: '#1E40AF', bevel: '#60A5FA', shade: '#172554', text: '#FFFFFF' },
+    'DANAMON': { fill: '#9A3412', bevel: '#FB923C', shade: '#7C2D12', text: '#FFFFFF' },
+    'BANK ASING': { fill: '#475569', bevel: '#CBD5E1', shade: '#1E293B', text: '#FFFFFF' }
+  };
+
+  var BANK_FALLBACK_PALETTE = [
+    { fill: '#0369A1', bevel: '#38BDF8', shade: '#0C4A6E', text: '#FFFFFF' },
+    { fill: '#0F766E', bevel: '#2DD4BF', shade: '#134E4A', text: '#FFFFFF' },
+    { fill: '#4338CA', bevel: '#818CF8', shade: '#312E81', text: '#FFFFFF' },
+    { fill: '#9D174D', bevel: '#F472B6', shade: '#831843', text: '#FFFFFF' },
+    { fill: '#B45309', bevel: '#FBBF24', shade: '#78350F', text: '#FFFFFF' },
+    { fill: '#1D4ED8', bevel: '#60A5FA', shade: '#1E3A8A', text: '#FFFFFF' },
+    { fill: '#6D28D9', bevel: '#A78BFA', shade: '#4C1D95', text: '#FFFFFF' },
+    { fill: '#047857', bevel: '#34D399', shade: '#064E3B', text: '#FFFFFF' },
+    { fill: '#C2410C', bevel: '#FB923C', shade: '#7C2D12', text: '#FFFFFF' },
+    { fill: '#334155', bevel: '#94A3B8', shade: '#0F172A', text: '#FFFFFF' }
+  ];
+
+  function hashStringKey(str) {
+    var hash = 0;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      hash = ((hash << 5) - hash) + s.charCodeAt(i);
+      hash |= 0;
+    }
+    return Math.abs(hash);
+  }
+
+  function getBrandPalette(brandKey, isDark) {
+    var key = normStr(brandKey);
+    var map = isDark ? BB_PALETTE_DARK : BB_PALETTE_LIGHT;
+    if (map[key]) return map[key];
+    return BB_FALLBACK_PALETTE[hashStringKey(key) % BB_FALLBACK_PALETTE.length];
+  }
+
+  function getBankPalette(bankName, isDark) {
+    var key = normStr(bankName);
+    var map = isDark ? BANK_PALETTE_DARK : BANK_PALETTE_LIGHT;
+    if (map[key]) return map[key];
+    return BANK_FALLBACK_PALETTE[hashStringKey(key) % BANK_FALLBACK_PALETTE.length];
+  }
+
+  var brickMeasureCtx = null;
+
+  function measureBrickText(text, fontSize, fontWeight) {
+    var s = String(text == null ? '' : text);
+    if (!s) return 0;
+    if (!brickMeasureCtx && typeof document !== 'undefined' && document.createElement) {
+      try {
+        var cvs = document.createElement('canvas');
+        if (cvs && typeof cvs.getContext === 'function') {
+          brickMeasureCtx = cvs.getContext('2d');
+        }
+      } catch (e) {}
+    }
+    if (brickMeasureCtx && typeof brickMeasureCtx.measureText === 'function') {
+      brickMeasureCtx.font = (fontWeight || 700) + ' ' + fontSize + 'px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      var w = brickMeasureCtx.measureText(s).width;
+      if (Number.isFinite(w) && w > 0) return w;
+    }
+    return s.length * fontSize * 0.58;
+  }
+
+  function truncateTextToWidth(text, fontSize, fontWeight, maxWidth, measureFn) {
+    var str = String(text == null ? '' : text).trim();
+    if (!str || maxWidth <= 0) return '';
+    var measure = typeof measureFn === 'function' ? measureFn : measureBrickText;
+    if (measure(str, fontSize, fontWeight) <= maxWidth) return str;
+    var ellipsis = '...';
+    var ellW = measure(ellipsis, fontSize, fontWeight);
+    if (ellW > maxWidth) return '';
+    var lo = 1;
+    var hi = str.length;
+    var best = '';
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      var cand = str.slice(0, mid).trimEnd() + ellipsis;
+      if (measure(cand, fontSize, fontWeight) <= maxWidth) {
+        best = cand;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
+
+  function layoutBrickLines(candidates, gap, padY, innerW, bh, measureFn) {
+    var measure = typeof measureFn === 'function' ? measureFn : measureBrickText;
+    var yCur = padY;
+    var placed = [];
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      var txt = truncateTextToWidth(c.raw, c.fontSize, c.fontWeight, innerW, measure);
+      if (!txt) return null;
+      if (c.minChars && txt.replace(/\.\.\.$/, '').length < c.minChars) return null;
+      var lh = Math.ceil(c.fontSize * 1.24);
+      if (placed.length > 0) yCur += gap;
+      if (yCur + lh > bh - padY + 0.01) return null;
+      placed.push({
+        text: txt,
+        fontSize: c.fontSize,
+        fontWeight: c.fontWeight,
+        lineHeight: lh,
+        colorType: c.colorType,
+        yOffset: yCur
+      });
+      yCur += lh;
+    }
+    return placed;
+  }
+
+  function defaultBrickValue(item) {
+    if (!item) return 0;
+    return Number(item.contrib !== undefined ? item.contrib : item.value);
+  }
+
+  function computeSquarifiedLayout(items, x, y, width, height, valueGetter) {
+    var list = Array.isArray(items) ? items : [];
+    if (!list.length || width <= 0 || height <= 0) return [];
+    var getVal = typeof valueGetter === 'function' ? valueGetter : defaultBrickValue;
+
+    var entries = [];
+    var totalVal = 0;
+    for (var i = 0; i < list.length; i++) {
+      var v = Number(getVal(list[i]));
+      if (Number.isFinite(v) && v > 0) {
+        totalVal += v;
+        entries.push({ item: list[i], index: i, val: v, area: 0 });
+      }
+    }
+    if (!entries.length || totalVal <= 0) return [];
+
+    entries.sort(function (a, b) { return b.val - a.val || a.index - b.index; });
+    var totalArea = width * height;
+    for (var j = 0; j < entries.length; j++) {
+      entries[j].area = (entries[j].val / totalVal) * totalArea;
+    }
+
+    var rx = x;
+    var ry = y;
+    var rw = width;
+    var rh = height;
+    var out = new Array(list.length);
+
+    function worstRatio(rowArr, sideLen) {
+      if (!rowArr.length || sideLen <= 0) return Infinity;
+      var sumA = 0;
+      var maxA = 0;
+      var minA = Infinity;
+      for (var k = 0; k < rowArr.length; k++) {
+        var a = rowArr[k].area;
+        sumA += a;
+        if (a > maxA) maxA = a;
+        if (a < minA) minA = a;
+      }
+      if (minA <= 0 || sumA <= 0) return Infinity;
+      var s2 = sideLen * sideLen;
+      var sum2 = sumA * sumA;
+      return Math.max((s2 * maxA) / sum2, sum2 / (s2 * minA));
+    }
+
+    function commitRow(rowArr, isFinal) {
+      if (!rowArr.length || rw <= 0 || rh <= 0) return;
+      var sumA = 0;
+      for (var k = 0; k < rowArr.length; k++) sumA += rowArr[k].area;
+      if (sumA <= 0) return;
+
+      if (rw >= rh) {
+        var stripW = isFinal ? rw : Math.min(rw, sumA / rh);
+        var curY = ry;
+        for (var a = 0; a < rowArr.length; a++) {
+          var isLastInRow = a === rowArr.length - 1;
+          var itemH = isLastInRow ? Math.max(0, (ry + rh) - curY) : (stripW > 0 ? rowArr[a].area / stripW : 0);
+          out[rowArr[a].index] = {
+            x: rx,
+            y: curY,
+            w: Math.max(0, stripW),
+            h: Math.max(0, itemH),
+            item: rowArr[a].item,
+            index: rowArr[a].index
+          };
+          curY += itemH;
+        }
+        rx += stripW;
+        rw = Math.max(0, rw - stripW);
+      } else {
+        var stripH = isFinal ? rh : Math.min(rh, sumA / rw);
+        var curX = rx;
+        for (var b = 0; b < rowArr.length; b++) {
+          var isLastCol = b === rowArr.length - 1;
+          var itemW = isLastCol ? Math.max(0, (rx + rw) - curX) : (stripH > 0 ? rowArr[b].area / stripH : 0);
+          out[rowArr[b].index] = {
+            x: curX,
+            y: ry,
+            w: Math.max(0, itemW),
+            h: Math.max(0, stripH),
+            item: rowArr[b].item,
+            index: rowArr[b].index
+          };
+          curX += itemW;
+        }
+        ry += stripH;
+        rh = Math.max(0, rh - stripH);
+      }
+    }
+
+    var row = [];
+    var idx = 0;
+    while (idx < entries.length) {
+      var cand = entries[idx];
+      var side = Math.min(rw, rh);
+      if (!row.length) {
+        row.push(cand);
+        idx++;
+      } else {
+        var curW = worstRatio(row, side);
+        var nextRow = row.concat([cand]);
+        var nextW = worstRatio(nextRow, side);
+        if (nextW <= curW) {
+          row = nextRow;
+          idx++;
+        } else {
+          commitRow(row, false);
+          row = [];
+        }
+      }
+    }
+    if (row.length) {
+      commitRow(row, true);
+    }
+
+    return out.filter(Boolean);
+  }
+
+  function buildBrickGroup(rect, pal, plan, focusStroke, focusShadow) {
+    var gap = rect.w > 14 && rect.h > 14 ? 2 : (rect.w > 6 && rect.h > 6 ? 1 : 0);
+    var bx = rect.x + gap;
+    var by = rect.y + gap;
+    var bw = Math.max(1, rect.w - gap * 2);
+    var bh = Math.max(1, rect.h - gap * 2);
+    var radius = Math.min(5, bw / 4, bh / 4);
+
+    var children = [{
+      type: 'rect',
+      shape: { x: bx, y: by, width: bw, height: bh, r: radius },
+      style: { fill: pal.fill },
+      emphasis: {
+        style: {
+          stroke: focusStroke,
+          lineWidth: 2,
+          shadowBlur: 12,
+          shadowColor: focusShadow
+        }
+      }
+    }];
+
+    if (bw >= 8 && bh >= 8) {
+      children.push({
+        type: 'rect',
+        silent: true,
+        shape: { x: bx + 1, y: by + 1, width: Math.max(1, bw - 2), height: 2, r: 1 },
+        style: { fill: pal.bevel, opacity: 0.68 }
+      });
+    }
+    if (bw >= 8 && bh >= 10) {
+      children.push({
+        type: 'rect',
+        silent: true,
+        shape: { x: bx + 1, y: by + bh - 3, width: Math.max(1, bw - 2), height: 2, r: 1 },
+        style: { fill: pal.shade, opacity: 0.72 }
+      });
+    }
+
+    var lines = (plan && plan.lines) || [];
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li];
+      var textFill = '#FFFFFF';
+      if (line.colorType === 'eyebrow') {
+        textFill = pal.bevel;
+      } else if (line.colorType === 'muted') {
+        textFill = 'rgba(255, 255, 255, 0.86)';
+      } else if (line.colorType === 'value') {
+        textFill = '#F8FAFC';
+      }
+      children.push({
+        type: 'text',
+        silent: true,
+        style: {
+          x: bx + plan.padX,
+          y: by + line.yOffset,
+          text: line.text,
+          fill: textFill,
+          font: line.fontWeight + ' ' + line.fontSize + 'px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          align: 'left',
+          verticalAlign: 'top',
+          width: plan.innerW,
+          overflow: 'truncate',
+          ellipsis: '...',
+          textShadowColor: 'rgba(0, 0, 0, 0.55)',
+          textShadowBlur: 2
+        }
+      });
+    }
+
+    return {
+      type: 'group',
+      children: children
+    };
+  }
+
+  SPVDash.BrickBoard = {
+    getBrandPalette: getBrandPalette,
+    getBankPalette: getBankPalette,
+    measureText: measureBrickText,
+    truncateTextToWidth: truncateTextToWidth,
+    layoutLines: layoutBrickLines,
+    computeSquarifiedLayout: computeSquarifiedLayout,
+    buildBrickGroup: buildBrickGroup
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

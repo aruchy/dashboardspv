@@ -71,13 +71,13 @@
 
     try {
       var saved = await SPVDash.Storage.loadDataset();
-      if (saved && saved.meta && saved.version === 4) {
+      if (saved && saved.meta && saved.version === 5) {
         renderDashboardWithDataset(saved);
         return;
       }
-      if (saved && saved.meta && saved.version !== 4) {
+      if (saved && saved.meta && saved.version !== 5) {
         await SPVDash.Storage.clearDataset();
-        SPVDash.Motion.toast('Skema cache diperbarui untuk v4. Silakan upload ulang file Excel.', 'info', 4200);
+        SPVDash.Motion.toast('Skema cache diperbarui untuk v5. Silakan upload ulang file Excel.', 'info', 4200);
       }
     } catch (err) {
       SPVDash.Motion.toast('Gagal membaca cache IndexedDB: ' + err.message, 'warning');

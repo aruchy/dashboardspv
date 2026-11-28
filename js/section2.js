@@ -34,22 +34,24 @@
     state.store = gf && gf.store ? gf.store : 'ALL';
   }
 
-  function populateFilters(dataset) {
+  function refreshBrandDropdown() {
+    if (!currentDataset) return;
     var cfg = SPVDash.Config;
-
-    var devBrandIds = Object.create(null);
-    for (var i = 0; i < dataset.salesMonthBrand.length; i++) {
-      devBrandIds[dataset.salesMonthBrand[i][3]] = true;
-    }
-    var brands = dataset.brandList.filter(function (b) { return devBrandIds[b.id]; })
-      .slice().sort(function (a, b) { return a.key.localeCompare(b.key); });
-
+    var brands = SPVDash.DataEngine.getSection2AvailableBrands(currentDataset, state);
     if (state.brand !== 'ALL' && !brands.some(function (b) { return b.key === state.brand; })) {
       state.brand = 'ALL';
     }
-    document.getElementById('s2-brand').innerHTML = '<option value="ALL">All Brands</option>' + brands.map(function (b) {
-      return '<option value="' + cfg.escapeHtml(b.key) + '"' + (b.key === state.brand ? ' selected' : '') + '>' + cfg.escapeHtml(b.key) + '</option>';
-    }).join('');
+    var brSel = document.getElementById('s2-brand');
+    if (brSel) {
+      brSel.innerHTML = '<option value="ALL">All Brands</option>' + brands.map(function (b) {
+        return '<option value="' + cfg.escapeHtml(b.key) + '"' + (b.key === state.brand ? ' selected' : '') + '>' + cfg.escapeHtml(b.key) + '</option>';
+      }).join('');
+      brSel.value = state.brand;
+    }
+  }
+
+  function populateFilters(dataset) {
+    var cfg = SPVDash.Config;
 
     var cat2List = (dataset.meta.deviceCat2List && dataset.meta.deviceCat2List.length)
       ? dataset.meta.deviceCat2List
@@ -57,9 +59,15 @@
     if (state.cat2 !== 'ALL' && cat2List.indexOf(state.cat2) === -1) {
       state.cat2 = 'ALL';
     }
-    document.getElementById('s2-cat2').innerHTML = '<option value="ALL">All Categories</option>' + cat2List.map(function (c) {
-      return '<option value="' + cfg.escapeHtml(c) + '"' + (c === state.cat2 ? ' selected' : '') + '>' + cfg.escapeHtml(c) + '</option>';
-    }).join('');
+    var catSel = document.getElementById('s2-cat2');
+    if (catSel) {
+      catSel.innerHTML = '<option value="ALL">All Categories</option>' + cat2List.map(function (c) {
+        return '<option value="' + cfg.escapeHtml(c) + '"' + (c === state.cat2 ? ' selected' : '') + '>' + cfg.escapeHtml(c) + '</option>';
+      }).join('');
+      catSel.value = state.cat2;
+    }
+
+    refreshBrandDropdown();
   }
 
   function renderPanel(opts) {
@@ -222,7 +230,7 @@
     var brandLabel = state.brand === 'ALL' ? 'All Brands' : state.brand;
     var catLabel = state.cat2 === 'ALL' ? 'All Categories' : state.cat2;
     return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) +
-      ' | Toko: ' + storeLabel + ' | Brand: ' + brandLabel + ' | Kat 2: ' + catLabel;
+      ' | Toko: ' + storeLabel + ' | Kat 2: ' + catLabel + ' | Brand: ' + brandLabel;
   }
 
   function bindEvents() {
@@ -230,13 +238,14 @@
     var catSel = document.getElementById('s2-cat2');
     var exportBtn = document.getElementById('export-s2-btn');
 
-    brSel.addEventListener('change', function () {
-      state.brand = brSel.value;
+    catSel.addEventListener('change', function () {
+      state.cat2 = catSel.value;
+      refreshBrandDropdown();
       updateAll();
     });
 
-    catSel.addEventListener('change', function () {
-      state.cat2 = catSel.value;
+    brSel.addEventListener('change', function () {
+      state.brand = brSel.value;
       updateAll();
     });
 
@@ -273,6 +282,7 @@
   function setGlobalFilters(gf) {
     if (!currentDataset) return;
     syncFromGlobalFilters(currentDataset, gf);
+    refreshBrandDropdown();
     updateAll();
   }
 

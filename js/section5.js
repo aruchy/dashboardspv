@@ -1,6 +1,6 @@
 /* ==========================================================================
    SPV Sales & Stock Dashboard - Section 5: Payment, Bank & SKU 2 Order Amount
-   Global Filters + Cascading Jenis->Bank + Column Chart + Bank Treemap + SKU 2 Bar
+   Global Filters + Cascading Jenis->Bank + Column Chart + Bank Bricks + SKU 2 Bar
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -17,6 +17,7 @@
 
   var currentDataset = null;
   var lastData = null;
+  var lastBankBoardBox = { w: 0, h: 0 };
 
   function syncFromGlobalFilters(dataset, gf) {
     var cfg = SPVDash.Config;
@@ -203,93 +204,190 @@
     }, true);
   }
 
-  // Chart 2: Nama Bank Contribution Treemap (share of Amount)
-  function renderBankTreemap(data) {
+  function computeBankBrickLabelPlan(bank, bw, bh, measureFn) {
     var cfg = SPVDash.Config;
+    var bb = SPVDash.BrickBoard;
+    var measure = typeof measureFn === 'function' ? measureFn : bb.measureText;
+    var padX = bw >= 120 ? 10 : (bw >= 76 ? 7 : 4);
+    var padY = bh >= 90 ? 9 : (bh >= 44 ? 6 : 3);
+    var innerW = Math.floor(bw - padX * 2);
+    var innerH = Math.floor(bh - padY * 2);
+
+    if (!bank || innerW < 24 || innerH < 12) {
+      return { tier: 'none', padX: padX, padY: padY, innerW: Math.max(0, innerW), innerH: Math.max(0, innerH), lines: [] };
+    }
+
+    var bankRaw = String(bank.name || '-');
+    var pctText = cfg.formatPct(bank.sharePct || 0);
+    var compactVal = cfg.formatCompactIDR(bank.value || 0);
+    var shortVal = compactVal.replace(/^Rp\s*/, '');
+    var txText = cfg.formatNum(bank.txCount || 0) + ' trx';
+    var scaleRef = Math.min(bw, bh);
+
+    if (innerW >= 100 && innerH >= 52) {
+      var nameFs = Math.max(11, Math.min(16, Number((9.5 + scaleRef * 0.032).toFixed(1))));
+      var metaFs = Math.max(9.5, Math.min(12, Number((nameFs - 2).toFixed(1))));
+      var valFs = Math.max(11, Math.min(14.5, Number((nameFs - 0.5).toFixed(1))));
+
+      if (innerW >= 145 && innerH >= 84) {
+        var xlPlaced = bb.layoutLines([
+          { raw: bankRaw, fontSize: nameFs, fontWeight: 800, colorType: 'primary', minChars: 3 },
+          { raw: pctText + ' · ' + txText, fontSize: metaFs, fontWeight: 600, colorType: 'muted', minChars: 3 },
+          { raw: compactVal, fontSize: valFs, fontWeight: 800, colorType: 'value', minChars: 4 }
+        ], 3, padY, innerW, bh, measure);
+        if (xlPlaced) {
+          return { tier: 'full', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: xlPlaced };
+        }
+      }
+
+      var fullPlaced = bb.layoutLines([
+        { raw: bankRaw, fontSize: nameFs, fontWeight: 800, colorType: 'primary', minChars: 3 },
+        { raw: pctText, fontSize: metaFs, fontWeight: 700, colorType: 'muted', minChars: 3 },
+        { raw: compactVal, fontSize: valFs, fontWeight: 800, colorType: 'value', minChars: 4 }
+      ], 2, padY, innerW, bh, measure);
+      if (fullPlaced) {
+        return { tier: 'full', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: fullPlaced };
+      }
+    }
+
+    if (innerW >= 46 && innerH >= 30) {
+      var medNameFs = Math.max(9.5, Math.min(12.5, Number((8.5 + scaleRef * 0.025).toFixed(1))));
+      var medValFs = Math.max(9, Math.min(11.5, Number((medNameFs - 0.5).toFixed(1))));
+      var medCombo = pctText + ' · ' + shortVal;
+      var medSub = measure(medCombo, medValFs, 700) <= innerW ? medCombo : pctText;
+      if (measure(medSub, medValFs, 700) <= innerW) {
+        var medPlaced = bb.layoutLines([
+          { raw: bankRaw, fontSize: medNameFs, fontWeight: 800, colorType: 'primary', minChars: 3 },
+          { raw: medSub, fontSize: medValFs, fontWeight: 700, colorType: 'value', minChars: 3 }
+        ], 2, padY, innerW, bh, measure);
+        if (medPlaced) {
+          return { tier: 'medium', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: medPlaced };
+        }
+      }
+    }
+
+    if (innerW >= 24 && innerH >= 14) {
+      var oneFs = Math.max(8.5, Math.min(10.5, Math.floor(innerH * 0.72)));
+      if (innerW >= 52) {
+        var oneBank = bb.layoutLines([
+          { raw: bankRaw, fontSize: oneFs, fontWeight: 700, colorType: 'primary', minChars: 2 }
+        ], 0, padY, innerW, bh, measure);
+        if (oneBank) {
+          return { tier: 'compact', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: oneBank };
+        }
+      }
+      if (measure(pctText, oneFs, 700) <= innerW) {
+        var onePct = bb.layoutLines([
+          { raw: pctText, fontSize: oneFs, fontWeight: 700, colorType: 'value', minChars: 2 }
+        ], 0, padY, innerW, bh, measure);
+        if (onePct) {
+          return { tier: 'compact', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: onePct };
+        }
+      }
+    }
+
+    return { tier: 'none', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: [] };
+  }
+
+  // Chart 2: Kontribusi Nama Bank in Building Block bricks style (share of Amount)
+  function renderBankContributionBoard(data) {
+    var cfg = SPVDash.Config;
+    var bb = SPVDash.BrickBoard;
     var th = cfg.getChartTheme();
+    var isDark = th.isDark;
     var dom = document.getElementById('chart-s5-bank');
+    var shell = document.getElementById('s5-bank-board-shell');
     var emptyEl = document.getElementById('empty-s5-bank');
 
-    if (!data.bankTreemap || !data.bankTreemap.length) {
+    var banks = (data && data.bankTreemap) || [];
+    if (!banks.length) {
       SPVDash.Exporter.disposeChart('chart-s5-bank');
-      dom.hidden = true;
-      emptyEl.hidden = false;
+      if (shell) shell.hidden = true;
+      if (dom) dom.hidden = true;
+      if (emptyEl) emptyEl.hidden = false;
       return;
     }
 
-    dom.hidden = false;
-    emptyEl.hidden = true;
+    if (shell) shell.hidden = false;
+    if (dom) dom.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s5-bank');
 
-    var nodes = data.bankTreemap.map(function (b, idx) {
-      return {
-        name: b.name,
-        value: b.value,
-        txCount: b.txCount,
-        sharePct: b.sharePct,
-        itemStyle: {
-          color: th.treemapPalette[idx % th.treemapPalette.length],
-          borderColor: th.treemapBorder,
-          borderWidth: 2
-        }
-      };
-    });
+    var domW = (dom && dom.clientWidth) || 560;
+    var domH = (dom && dom.clientHeight) || 360;
+    lastBankBoardBox.w = domW;
+    lastBankBoardBox.h = domH;
+
+    var cachedDimKey = '';
+    var cachedRects = [];
+    function getBankRectsForSize(W, H) {
+      var wSafe = Number.isFinite(W) && W > 0 ? W : domW;
+      var hSafe = Number.isFinite(H) && H > 0 ? H : domH;
+      var key = Math.round(wSafe) + 'x' + Math.round(hSafe);
+      if (key !== cachedDimKey) {
+        cachedDimKey = key;
+        cachedRects = bb.computeSquarifiedLayout(banks, 0, 0, wSafe, hSafe, function (b) {
+          return b.value;
+        });
+      }
+      return cachedRects;
+    }
+
+    var focusStroke = isDark ? '#F8FBFF' : '#0F172A';
+    var focusShadow = isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(15, 23, 42, 0.28)';
 
     chart.setOption({
-      animationDuration: 280,
+      animationDuration: 260,
       tooltip: {
+        trigger: 'item',
+        confine: true,
         backgroundColor: th.tooltipBg,
         borderColor: th.tooltipBorder,
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        formatter: function (info) {
-          var d = info.data || {};
-          if (!d.name) return '';
+        formatter: function (p) {
+          var d = (p && p.data && p.data.brick) || null;
+          if (!d) return '';
+          var pal = bb.getBankPalette(d.name, isDark);
+          var swatch = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:' +
+            cfg.escapeHtml(pal.fill) + ';border:1px solid ' + cfg.escapeHtml(pal.bevel) + ';vertical-align:middle;"></span>';
           return [
-            '<strong>' + cfg.escapeHtml(d.name) + '</strong>',
+            swatch + '<strong>' + cfg.escapeHtml(d.name) + '</strong>',
             'Total Amount: <b>' + cfg.formatIDR(d.value || 0) + '</b>',
             'Kontribusi: <b>' + cfg.formatPct(d.sharePct || 0) + '</b>',
             'Transaksi: <b>' + cfg.formatNum(d.txCount || 0) + '</b>'
           ].join('<br/>');
         }
       },
+      xAxis: { type: 'value', min: 0, max: 1, show: false },
+      yAxis: { type: 'value', min: 0, max: 1, show: false },
+      grid: { left: 0, right: 0, top: 0, bottom: 0 },
       series: [{
-        name: 'Kontribusi Bank',
-        type: 'treemap',
-        roam: false,
-        nodeClick: false,
-        left: 2,
-        right: 2,
-        top: 4,
-        bottom: 4,
-        breadcrumb: { show: false },
-        label: {
-          show: true,
-          formatter: function (p) {
-            var d = p.data || {};
-            return '{bank|' + d.name + '}\n{pct|' + cfg.formatPct(d.sharePct || 0) + ' · ' + cfg.formatCompactIDR(d.value || 0) + '}';
-          },
-          rich: {
-            bank: {
-              fontSize: 12,
-              fontWeight: 800,
-              color: '#FFFFFF',
-              lineHeight: 16,
-              textShadowColor: 'rgba(0,0,0,0.6)',
-              textShadowBlur: 3,
-              fontFamily: 'Plus Jakarta Sans, sans-serif'
-            },
-            pct: {
-              fontSize: 10.5,
-              fontWeight: 600,
-              color: 'rgba(255,255,255,0.9)',
-              lineHeight: 15,
-              textShadowColor: 'rgba(0,0,0,0.6)',
-              textShadowBlur: 3,
-              fontFamily: 'Plus Jakarta Sans, sans-serif'
-            }
-          }
+        name: 'Kontribusi Nama Bank',
+        type: 'custom',
+        coordinateSystem: 'cartesian2d',
+        clip: false,
+        renderItem: function (params, api) {
+          var W = api.getWidth();
+          var H = api.getHeight();
+          var rects = getBankRectsForSize(W, H);
+          var rect = rects[params.dataIndex];
+          if (!rect || rect.w <= 0 || rect.h <= 0) return null;
+
+          var b = rect.item;
+          var pal = bb.getBankPalette(b.name, isDark);
+          var gap = rect.w > 14 && rect.h > 14 ? 2 : (rect.w > 6 && rect.h > 6 ? 1 : 0);
+          var bw = Math.max(1, rect.w - gap * 2);
+          var bh = Math.max(1, rect.h - gap * 2);
+          var plan = computeBankBrickLabelPlan(b, bw, bh, bb.measureText);
+          return bb.buildBrickGroup(rect, pal, plan, focusStroke, focusShadow);
         },
-        data: nodes
+        data: banks.map(function (b) {
+          return {
+            value: [0.5, 0.5],
+            name: b.name,
+            brick: b
+          };
+        })
       }]
     }, true);
   }
@@ -404,7 +502,7 @@
   function renderAllVisuals(data) {
     if (!data || !data.hasPaymentSheet) return;
     renderMonthlyColumnBar(data);
-    renderBankTreemap(data);
+    renderBankContributionBoard(data);
     renderTopSku2OrdersBar(data);
   }
 
@@ -465,11 +563,46 @@
         });
         SPVDash.Motion.toast('Export PNG Section 5 berhasil.', 'success');
       } catch (err) {
-        SPVDash.Motion.toast(err.message || 'Gagal mengekspor Section 5.', 'error');
+          SPVDash.Motion.toast(err.message || 'Gagal mengekspor Section 5.', 'error');
       } finally {
         exportBtn.disabled = false;
       }
     });
+
+    var bankResizeTimer = null;
+    function scheduleBankBoardReflow(delay) {
+      if (!lastData || !lastData.hasPaymentSheet || !lastData.bankTreemap || !lastData.bankTreemap.length) return;
+      if (bankResizeTimer) clearTimeout(bankResizeTimer);
+      bankResizeTimer = setTimeout(function () {
+        var dom = document.getElementById('chart-s5-bank');
+        if (!dom || dom.hidden || dom.clientWidth <= 0) return;
+        if (dom.clientWidth === lastBankBoardBox.w && dom.clientHeight === lastBankBoardBox.h) return;
+        renderBankContributionBoard(lastData);
+      }, delay);
+    }
+
+    root.addEventListener('resize', function () {
+      scheduleBankBoardReflow(160);
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      var bankContainer = document.getElementById('chart-s5-bank');
+      if (bankContainer) {
+        var bankObserver = new ResizeObserver(function () {
+          scheduleBankBoardReflow(120);
+        });
+        bankObserver.observe(bankContainer);
+      }
+    }
+  }
+
+  function onActivate() {
+    if (!lastData || !lastData.hasPaymentSheet || !lastData.bankTreemap || !lastData.bankTreemap.length) return;
+    var dom = document.getElementById('chart-s5-bank');
+    if (dom && !dom.hidden && dom.clientWidth > 0 &&
+      (dom.clientWidth !== lastBankBoardBox.w || dom.clientHeight !== lastBankBoardBox.h)) {
+      renderBankContributionBoard(lastData);
+    }
   }
 
   var eventsBound = false;
@@ -494,7 +627,9 @@
     mount: mount,
     setGlobalFilters: setGlobalFilters,
     refreshTheme: refreshTheme,
+    onActivate: onActivate,
     getState: function () { return Object.assign({}, state, { months: state.months.slice() }); },
-    getLastData: function () { return lastData; }
+    getLastData: function () { return lastData; },
+    _computeBankBrickLabelPlan: computeBankBrickLabelPlan
   };
 })(typeof window !== 'undefined' ? window : globalThis);

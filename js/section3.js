@@ -1,7 +1,7 @@
 /* ==========================================================================
-   SPV Sales & Stock Dashboard - Section 3: Stock Treemap, Runrate & Building Block
-   Tab 1: Stock & Runrate (KPIs, Stock Treemap SKU 2, 4 Runrate Panels + 30d Sparklines)
-   Tab 2: Building Block (Mixed-brand Tetris/Treemap Bricks of Stocked SKU 2)
+   SPV Sales & Stock Dashboard - Section 3: Total Available Stock, Runrate & Building Block
+   Tab 1: Stock & Runrate (KPIs, Total Available Stock Bricks, 4 Runrate Panels + 30d Sparklines)
+   Tab 2: Building Block (Mixed-brand Bricks of Stocked SKU 2, 90-day basis)
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -36,64 +36,29 @@
       label: 'Stock & Runrate',
       btnId: 's3-tab-stock',
       panelId: 's3-panel-stock',
-      hint: 'Menampilkan KPI stock, treemap SKU 2 & runrate per kategori'
+      hint: 'Menampilkan KPI stock, Total Available Stock & runrate per kategori'
     },
     bblock: {
       label: 'Building Block',
       btnId: 's3-tab-bblock',
       panelId: 's3-panel-bblock',
-      hint: 'Menampilkan kombinasi forecast top 5 type SKU 2 berstok yang disesuaikan ke kekurangan target per brand'
+      hint: 'Menampilkan kombinasi forecast top 5 type SKU 2 berstok (basis 90 hari sebelumnya) disesuaikan ke kekurangan target per brand'
     }
   };
-
-  var BB_PALETTE_DARK = {
-    APPLE: { fill: '#475569', bevel: '#CBD5E1', shade: '#1E293B', text: '#FFFFFF' },
-    SAMSUNG: { fill: '#0369A1', bevel: '#38BDF8', shade: '#0C4A6E', text: '#FFFFFF' },
-    HUAWEI: { fill: '#BE123C', bevel: '#FB7185', shade: '#881337', text: '#FFFFFF' },
-    OPPO: { fill: '#047857', bevel: '#34D399', shade: '#064E3B', text: '#FFFFFF' },
-    VIVO: { fill: '#1D4ED8', bevel: '#60A5FA', shade: '#1E3A8A', text: '#FFFFFF' },
-    XIAOMI: { fill: '#C2410C', bevel: '#F58220', shade: '#7C2D12', text: '#FFFFFF' },
-    INFINIX: { fill: '#6D28D9', bevel: '#A78BFA', shade: '#4C1D95', text: '#FFFFFF' }
-  };
-
-  var BB_PALETTE_LIGHT = {
-    APPLE: { fill: '#1E293B', bevel: '#64748B', shade: '#0F172A', text: '#FFFFFF' },
-    SAMSUNG: { fill: '#0369A1', bevel: '#38BDF8', shade: '#075985', text: '#FFFFFF' },
-    HUAWEI: { fill: '#BE123C', bevel: '#FB7185', shade: '#9F1239', text: '#FFFFFF' },
-    OPPO: { fill: '#0F766E', bevel: '#2DD4BF', shade: '#115E59', text: '#FFFFFF' },
-    VIVO: { fill: '#2563EB', bevel: '#60A5FA', shade: '#1D4ED8', text: '#FFFFFF' },
-    XIAOMI: { fill: '#C8500A', bevel: '#FB923C', shade: '#9A3412', text: '#FFFFFF' },
-    INFINIX: { fill: '#6D28D9', bevel: '#A78BFA', shade: '#5B21B6', text: '#FFFFFF' }
-  };
-
-  var BB_FALLBACK_PALETTE = [
-    { fill: '#0F766E', bevel: '#2DD4BF', shade: '#134E4A', text: '#FFFFFF' },
-    { fill: '#4338CA', bevel: '#818CF8', shade: '#312E81', text: '#FFFFFF' },
-    { fill: '#B45309', bevel: '#FBBF24', shade: '#78350F', text: '#FFFFFF' },
-    { fill: '#9D174D', bevel: '#F472B6', shade: '#831843', text: '#FFFFFF' }
-  ];
 
   function normalizeTabKey(tabKey) {
     return TAB_META[tabKey] ? tabKey : 'stock';
   }
 
   function getBrickBrandPalette(brandKey, isDark) {
-    var map = isDark ? BB_PALETTE_DARK : BB_PALETTE_LIGHT;
-    if (map[brandKey]) return map[brandKey];
-    var hash = 0;
-    var keyStr = String(brandKey || '');
-    for (var i = 0; i < keyStr.length; i++) {
-      hash = ((hash << 5) - hash) + keyStr.charCodeAt(i);
-      hash |= 0;
-    }
-    return BB_FALLBACK_PALETTE[Math.abs(hash) % BB_FALLBACK_PALETTE.length];
+    return SPVDash.BrickBoard.getBrandPalette(brandKey, isDark);
   }
 
   var currentDataset = null;
   var lastData = null;
   var lastBblockData = null;
+  var lastStockBoardBox = { w: 0, h: 0 };
   var lastBblockBox = { w: 0, h: 0 };
-  var brickMeasureCtx = null;
 
   function syncFromGlobalFilters(dataset, gf) {
     var cfg = SPVDash.Config;
@@ -166,11 +131,138 @@
       : 'Seluruh unit stock memiliki SKU 2 dan referensi harga jual historis.';
   }
 
-  // Revision Item 3: Treemap showing SKU 2 stock in QTY units (respects Brand + Store filters)
+  function renderStockBrandLegend(stockBricks, isDark) {
+    var cfg = SPVDash.Config;
+    var legendEl = document.getElementById('s3-stock-legend');
+    if (!legendEl) return;
+
+    if (!stockBricks || !stockBricks.length) {
+      legendEl.hidden = true;
+      legendEl.innerHTML = '';
+      return;
+    }
+
+    var counts = Object.create(null);
+    var sums = Object.create(null);
+    for (var i = 0; i < stockBricks.length; i++) {
+      var br = stockBricks[i].brand || 'LAINNYA';
+      counts[br] = (counts[br] || 0) + 1;
+      sums[br] = (sums[br] || 0) + (Number(stockBricks[i].value) || 0);
+    }
+
+    var orderedBrands = Object.keys(sums).sort(function (a, b) {
+      return sums[b] - sums[a] || a.localeCompare(b, 'id');
+    });
+
+    legendEl.hidden = false;
+    legendEl.innerHTML = orderedBrands.map(function (bk) {
+      var pal = getBrickBrandPalette(bk, isDark);
+      return '<span class="s3-bb-legend-item">' +
+        '<span class="s3-bb-legend-swatch" style="background:' + cfg.escapeHtml(pal.fill) + ';border-color:' + cfg.escapeHtml(pal.bevel) + ';"></span>' +
+        '<span>' + cfg.escapeHtml(bk) + '</span>' +
+        '<span class="s3-bb-legend-count tabular-nums">(' + cfg.formatNum(counts[bk]) + ' · ' + cfg.formatNum(sums[bk]) + ' u)</span>' +
+        '</span>';
+    }).join('');
+  }
+
+  function computeStockBrickLabelPlan(brick, bw, bh, measureFn) {
+    var cfg = SPVDash.Config;
+    var bb = SPVDash.BrickBoard;
+    var measure = typeof measureFn === 'function' ? measureFn : bb.measureText;
+    var padX = bw >= 120 ? 10 : (bw >= 76 ? 7 : 4);
+    var padY = bh >= 90 ? 9 : (bh >= 44 ? 6 : 3);
+    var innerW = Math.floor(bw - padX * 2);
+    var innerH = Math.floor(bh - padY * 2);
+
+    if (!brick || innerW < 24 || innerH < 12) {
+      return { tier: 'none', padX: padX, padY: padY, innerW: Math.max(0, innerW), innerH: Math.max(0, innerH), lines: [] };
+    }
+
+    var skuRaw = String(brick.name || '-');
+    var brandRaw = String(brick.brand || '');
+    var unitFull = cfg.formatNum(brick.value || 0) + ' unit';
+    var unitShort = cfg.formatNum(brick.value || 0) + ' u';
+    var pctText = cfg.formatPct(brick.sharePct || 0);
+    var qtyShareText = unitFull + ' (' + pctText + ')';
+    var estValText = brick.stockValue > 0 ? cfg.formatCompactIDR(brick.stockValue) : '';
+    var scaleRef = Math.min(bw, bh);
+
+    if (innerW >= 104 && innerH >= 54) {
+      var skuFs = Math.max(11, Math.min(15, Number((9.5 + scaleRef * 0.03).toFixed(1))));
+      var metaFs = Math.max(9.5, Math.min(11.5, Number((skuFs - 2).toFixed(1))));
+      var valFs = Math.max(11, Math.min(14.5, Number((skuFs - 0.5).toFixed(1))));
+
+      if (innerW >= 150 && innerH >= 88 && brandRaw) {
+        var xlCandidates = [
+          { raw: brandRaw, fontSize: 9.5, fontWeight: 800, colorType: 'eyebrow', minChars: 3 },
+          { raw: skuRaw, fontSize: skuFs, fontWeight: 800, colorType: 'primary', minChars: 4 },
+          { raw: qtyShareText, fontSize: metaFs, fontWeight: 700, colorType: 'value', minChars: 3 }
+        ];
+        if (estValText) {
+          xlCandidates.push({ raw: estValText, fontSize: metaFs, fontWeight: 600, colorType: 'muted', minChars: 3 });
+        }
+        var xlPlaced = bb.layoutLines(xlCandidates, 3, padY, innerW, bh, measure);
+        if (xlPlaced) {
+          return { tier: 'full', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: xlPlaced };
+        }
+      }
+
+      var fullPlaced = bb.layoutLines([
+        { raw: skuRaw, fontSize: skuFs, fontWeight: 800, colorType: 'primary', minChars: 4 },
+        { raw: unitFull, fontSize: valFs, fontWeight: 800, colorType: 'value', minChars: 3 },
+        { raw: pctText, fontSize: metaFs, fontWeight: 600, colorType: 'muted', minChars: 3 }
+      ], 2, padY, innerW, bh, measure);
+      if (fullPlaced) {
+        return { tier: 'full', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: fullPlaced };
+      }
+    }
+
+    if (innerW >= 46 && innerH >= 30) {
+      var medSkuFs = Math.max(9.5, Math.min(12.5, Number((8.5 + scaleRef * 0.025).toFixed(1))));
+      var medValFs = Math.max(9, Math.min(11.5, Number((medSkuFs - 0.5).toFixed(1))));
+      var medQtyCandidate = measure(unitFull, medValFs, 700) <= innerW ? unitFull : unitShort;
+      if (measure(medQtyCandidate, medValFs, 700) <= innerW) {
+        var medPlaced = bb.layoutLines([
+          { raw: skuRaw, fontSize: medSkuFs, fontWeight: 800, colorType: 'primary', minChars: 3 },
+          { raw: medQtyCandidate, fontSize: medValFs, fontWeight: 700, colorType: 'value', minChars: 2 }
+        ], 2, padY, innerW, bh, measure);
+        if (medPlaced) {
+          return { tier: 'medium', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: medPlaced };
+        }
+      }
+    }
+
+    if (innerW >= 24 && innerH >= 14) {
+      var oneFs = Math.max(8.5, Math.min(10.5, Math.floor(innerH * 0.72)));
+      if (innerW >= 54) {
+        var oneSku = bb.layoutLines([
+          { raw: skuRaw, fontSize: oneFs, fontWeight: 700, colorType: 'primary', minChars: 3 }
+        ], 0, padY, innerW, bh, measure);
+        if (oneSku) {
+          return { tier: 'compact', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: oneSku };
+        }
+      }
+      if (measure(unitShort, oneFs, 700) <= innerW) {
+        var oneVal = bb.layoutLines([
+          { raw: unitShort, fontSize: oneFs, fontWeight: 700, colorType: 'value', minChars: 2 }
+        ], 0, padY, innerW, bh, measure);
+        if (oneVal) {
+          return { tier: 'compact', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: oneVal };
+        }
+      }
+    }
+
+    return { tier: 'none', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: [] };
+  }
+
+  // Revision 18: Total Available Stock in Building Block bricks style (respects Brand + Store filters)
   function renderStockTreemap(data) {
     var cfg = SPVDash.Config;
+    var bb = SPVDash.BrickBoard;
     var th = cfg.getChartTheme();
+    var isDark = th.isDark;
     var dom = document.getElementById('chart-s3-treemap');
+    var shell = document.getElementById('s3-stock-board-shell');
     var emptyEl = document.getElementById('empty-s3-treemap');
     var totalChip = document.getElementById('s3-treemap-chip');
 
@@ -178,126 +270,80 @@
       totalChip.textContent = cfg.formatNum(data.totalStockUnits) + ' unit · ' + cfg.formatNum(data.distinctSku2Count) + ' SKU 2';
     }
 
-    if (!data.treemapData || !data.treemapData.length || data.totalStockUnits <= 0) {
+    var stockBricks = [];
+    var brandNodes = (data && data.treemapData) || [];
+    for (var bi = 0; bi < brandNodes.length; bi++) {
+      var chArr = brandNodes[bi].children || [];
+      for (var ci = 0; ci < chArr.length; ci++) {
+        var c = chArr[ci];
+        if (c && Number(c.value) > 0) {
+          stockBricks.push(c);
+        }
+      }
+    }
+    stockBricks.sort(function (a, b) {
+      return b.value - a.value || (b.stockValue || 0) - (a.stockValue || 0) || String(a.name || '').localeCompare(String(b.name || ''), 'id');
+    });
+
+    renderStockBrandLegend(stockBricks, isDark);
+
+    if (!stockBricks.length || data.totalStockUnits <= 0) {
       SPVDash.Exporter.disposeChart('chart-s3-treemap');
-      dom.hidden = true;
-      emptyEl.hidden = false;
+      if (shell) shell.hidden = true;
+      if (dom) dom.hidden = true;
+      if (emptyEl) emptyEl.hidden = false;
       return;
     }
 
-    dom.hidden = false;
-    emptyEl.hidden = true;
+    if (shell) shell.hidden = false;
+    if (dom) dom.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s3-treemap');
 
-    var TREEMAP_BRAND_SHADES = {
-      APPLE: ['#334155', '#3F4F66', '#475569', '#526075'],
-      SAMSUNG: ['#0369A1', '#0275B8', '#0284C7', '#0B6396'],
-      HUAWEI: ['#9F1239', '#B91C42', '#BE123C', '#881337'],
-      OPPO: ['#047857', '#058762', '#065F46', '#0D9488'],
-      VIVO: ['#1D4ED8', '#2563EB', '#1E40AF', '#3B5BDB'],
-      XIAOMI: ['#C2410C', '#D45015', '#B45309', '#9A3412'],
-      INFINIX: ['#6D28D9', '#7C3AED', '#5B21B6', '#6330C7'],
-      PHILIPS: ['#0F766E', '#115E59', '#0E7490', '#134E4A'],
-      ACMIC: ['#4338CA', '#4F46E5', '#3730A3', '#312E81']
-    };
+    var domW = (dom && dom.clientWidth) || 960;
+    var domH = (dom && dom.clientHeight) || 420;
+    lastStockBoardBox.w = domW;
+    lastStockBoardBox.h = domH;
 
-    var globalMaxQty = 1;
-    for (var bi = 0; bi < data.treemapData.length; bi++) {
-      var chArr = data.treemapData[bi].children || [];
-      for (var ci = 0; ci < chArr.length; ci++) {
-        if (chArr[ci].value > globalMaxQty) globalMaxQty = chArr[ci].value;
-      }
-    }
-
-    function buildLeafNode(c, cIdx, shadeColor) {
-      var ratio = globalMaxQty > 0 ? Math.max(0.04, c.value / globalMaxQty) : 0.4;
-      var baseSkuSize = 9 + 5 * Math.sqrt(ratio);
-      var skuPx = Math.round((cIdx < 3 ? baseSkuSize * 1.1 : baseSkuSize) * 10) / 10;
-      var qtyPx = Math.max(8, Math.round((skuPx - 1.5) * 10) / 10);
-      return Object.assign({}, c, {
-        itemStyle: {
-          color: shadeColor,
-          borderColor: th.treemapBorder,
-          borderWidth: 0.5
-        },
-        label: {
-          show: true,
-          overflow: 'truncate',
-          ellipsis: '...',
-          formatter: function (p) {
-            var d = p.data || {};
-            return '{sku|' + d.name + '}\n{qty|' + cfg.formatNum(d.value || 0) + ' u}';
-          },
-          rich: {
-            sku: {
-              fontSize: skuPx,
-              fontWeight: cIdx < 3 ? 800 : 700,
-              color: '#FFFFFF',
-              lineHeight: Math.ceil(skuPx + 3.5),
-              textBorderColor: 'rgba(9,9,11,0.72)',
-              textBorderWidth: 1.5,
-              textShadowColor: 'rgba(0,0,0,0.6)',
-              textShadowBlur: 3,
-              fontFamily: 'Plus Jakarta Sans, sans-serif'
-            },
-            qty: {
-              fontSize: qtyPx,
-              fontWeight: 600,
-              color: 'rgba(255,255,255,0.9)',
-              lineHeight: Math.ceil(qtyPx + 3),
-              textBorderColor: 'rgba(9,9,11,0.72)',
-              textBorderWidth: 1.5,
-              textShadowColor: 'rgba(0,0,0,0.6)',
-              textShadowBlur: 3,
-              fontFamily: 'Plus Jakarta Sans, sans-serif'
-            }
-          }
-        }
-      });
-    }
-
-    var singleBrand = state.brand !== 'ALL' && data.treemapData.length === 1;
-    var seriesNodes = singleBrand
-      ? data.treemapData[0].children.map(function (c, cIdx) {
-          var shades = TREEMAP_BRAND_SHADES[c.brand] || [th.treemapPalette[cIdx % th.treemapPalette.length]];
-          return buildLeafNode(c, cIdx, shades[cIdx % shades.length]);
-        })
-      : data.treemapData.map(function (bNode, idx) {
-          var shades = TREEMAP_BRAND_SHADES[bNode.name] || [th.treemapPalette[idx % th.treemapPalette.length]];
-          return {
-            name: bNode.name,
-            value: bNode.value,
-            stockValue: bNode.stockValue,
-            sharePct: bNode.sharePct,
-            itemStyle: {
-              color: shades[0],
-              borderColor: th.treemapBorder
-            },
-            children: (bNode.children || []).map(function (c, cIdx) {
-              return buildLeafNode(c, cIdx, shades[cIdx % shades.length]);
-            })
-          };
+    var cachedDimKey = '';
+    var cachedRects = [];
+    function getStockRectsForSize(W, H) {
+      var wSafe = Number.isFinite(W) && W > 0 ? W : domW;
+      var hSafe = Number.isFinite(H) && H > 0 ? H : domH;
+      var key = Math.round(wSafe) + 'x' + Math.round(hSafe);
+      if (key !== cachedDimKey) {
+        cachedDimKey = key;
+        cachedRects = bb.computeSquarifiedLayout(stockBricks, 0, 0, wSafe, hSafe, function (it) {
+          return it.value;
         });
+      }
+      return cachedRects;
+    }
+
+    var focusStroke = isDark ? '#F8FBFF' : '#0F172A';
+    var focusShadow = isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(15, 23, 42, 0.28)';
 
     chart.setOption({
-      animationDuration: 280,
+      animationDuration: 260,
       tooltip: {
+        trigger: 'item',
+        confine: true,
         backgroundColor: th.tooltipBg,
         borderColor: th.tooltipBorder,
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        formatter: function (info) {
-          var d = info.data || {};
-          var pathParts = (info.treePathInfo || []).slice(1).map(function (n) { return n.name; });
-          var title = pathParts.length ? pathParts.join(' / ') : (d.name || '');
+        formatter: function (p) {
+          var d = (p && p.data && p.data.brick) || null;
+          if (!d) return '';
+          var pal = getBrickBrandPalette(d.brand, isDark);
+          var swatch = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:' +
+            cfg.escapeHtml(pal.fill) + ';border:1px solid ' + cfg.escapeHtml(pal.bevel) + ';vertical-align:middle;"></span>';
           var lines = [
-            '<strong>' + cfg.escapeHtml(title) + '</strong>',
-            'Stock QTY: <b>' + cfg.formatNum(d.value || 0) + ' unit</b>'
+            '<strong>' + cfg.escapeHtml(d.name) + '</strong>',
+            swatch + 'Brand: <b>' + cfg.escapeHtml(d.brand) + '</b>' + (d.cat2 ? ' (' + cfg.escapeHtml(d.cat2) + ')' : ''),
+            'Available Stock: <b>' + cfg.formatNum(d.value || 0) + ' unit</b>'
           ];
           if (d.sharePct != null) {
             lines.push('Porsi Stock: <b>' + cfg.formatPct(d.sharePct) + '</b>');
-          }
-          if (d.cat2) {
-            lines.push('Kategori: ' + cfg.escapeHtml(d.cat2));
           }
           if (d.stockValue > 0) {
             lines.push('Est. Nilai: <b>' + cfg.formatIDR(d.stockValue) + '</b>');
@@ -305,91 +351,36 @@
           return lines.join('<br/>');
         }
       },
+      xAxis: { type: 'value', min: 0, max: 1, show: false },
+      yAxis: { type: 'value', min: 0, max: 1, show: false },
+      grid: { left: 0, right: 0, top: 0, bottom: 0 },
       series: [{
-        name: 'Stock SKU 2 (QTY)',
-        type: 'treemap',
-        roam: false,
-        nodeClick: 'zoomToNode',
-        left: 2,
-        right: 2,
-        top: 4,
-        bottom: 28,
-        breadcrumb: {
-          show: true,
-          bottom: 0,
-          height: 22,
-          itemStyle: {
-            color: th.breadcrumbBg,
-            borderColor: th.axisLine,
-            textStyle: { color: th.breadcrumbText, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' }
-          }
+        name: 'Total Available Stock',
+        type: 'custom',
+        coordinateSystem: 'cartesian2d',
+        clip: false,
+        renderItem: function (params, api) {
+          var W = api.getWidth();
+          var H = api.getHeight();
+          var rects = getStockRectsForSize(W, H);
+          var rect = rects[params.dataIndex];
+          if (!rect || rect.w <= 0 || rect.h <= 0) return null;
+
+          var b = rect.item;
+          var pal = getBrickBrandPalette(b.brand, isDark);
+          var gap = rect.w > 14 && rect.h > 14 ? 2 : (rect.w > 6 && rect.h > 6 ? 1 : 0);
+          var bw = Math.max(1, rect.w - gap * 2);
+          var bh = Math.max(1, rect.h - gap * 2);
+          var plan = computeStockBrickLabelPlan(b, bw, bh, bb.measureText);
+          return bb.buildBrickGroup(rect, pal, plan, focusStroke, focusShadow);
         },
-        label: {
-          show: true,
-          overflow: 'truncate',
-          ellipsis: '...',
-          formatter: function (p) {
-            var d = p.data || {};
-            return '{sku|' + d.name + '}\n{qty|' + cfg.formatNum(d.value || 0) + ' u}';
-          },
-          rich: {
-            sku: {
-              fontSize: 10.5,
-              fontWeight: 700,
-              color: '#FFFFFF',
-              lineHeight: 14,
-              textBorderColor: 'rgba(9,9,11,0.72)',
-              textBorderWidth: 1.5,
-              textShadowColor: 'rgba(0,0,0,0.6)',
-              textShadowBlur: 3,
-              fontFamily: 'Plus Jakarta Sans, sans-serif'
-            },
-            qty: {
-              fontSize: 9.5,
-              fontWeight: 600,
-              color: 'rgba(255,255,255,0.9)',
-              lineHeight: 13,
-              textBorderColor: 'rgba(9,9,11,0.72)',
-              textBorderWidth: 1.5,
-              textShadowColor: 'rgba(0,0,0,0.6)',
-              textShadowBlur: 3,
-              fontFamily: 'Plus Jakarta Sans, sans-serif'
-            }
-          }
-        },
-        upperLabel: {
-          show: !singleBrand,
-          height: 22,
-          color: '#FFFFFF',
-          fontWeight: 800,
-          fontSize: 11,
-          textBorderColor: 'rgba(9,9,11,0.72)',
-          textBorderWidth: 1.5,
-          textShadowColor: 'rgba(0,0,0,0.65)',
-          textShadowBlur: 3,
-          formatter: function (p) {
-            var d = p.data || {};
-            return d.name + ' (' + cfg.formatNum(d.value || 0) + ' u)';
-          }
-        },
-        levels: singleBrand
-          ? [
-              {
-                itemStyle: { borderColor: th.treemapBorder, borderWidth: 0.5, gapWidth: 0.5 }
-              }
-            ]
-          : [
-              {
-                itemStyle: { borderColor: th.treemapBorder, borderWidth: 1.5, gapWidth: 1.5 }
-              },
-              {
-                itemStyle: { borderColor: th.treemapBorder, borderWidth: 1.5, gapWidth: 1.5 }
-              },
-              {
-                itemStyle: { borderColor: th.treemapBorder, borderWidth: 0.5, gapWidth: 0.5 }
-              }
-            ],
-        data: seriesNodes
+        data: stockBricks.map(function (b) {
+          return {
+            value: [0.5, 0.5],
+            name: b.name,
+            brick: b
+          };
+        })
       }]
     }, true);
   }
@@ -526,49 +517,6 @@
      Tab 2: Building Block (Squarified Mixed-Brand Brick Board)
      ------------------------------------------------------------------------ */
 
-  function measureBrickText(text, fontSize, fontWeight) {
-    var s = String(text == null ? '' : text);
-    if (!s) return 0;
-    if (!brickMeasureCtx && typeof document !== 'undefined' && document.createElement) {
-      try {
-        var cvs = document.createElement('canvas');
-        if (cvs && typeof cvs.getContext === 'function') {
-          brickMeasureCtx = cvs.getContext('2d');
-        }
-      } catch (e) {}
-    }
-    if (brickMeasureCtx && typeof brickMeasureCtx.measureText === 'function') {
-      brickMeasureCtx.font = (fontWeight || 700) + ' ' + fontSize + 'px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      var w = brickMeasureCtx.measureText(s).width;
-      if (Number.isFinite(w) && w > 0) return w;
-    }
-    return s.length * fontSize * 0.58;
-  }
-
-  function truncateTextToWidth(text, fontSize, fontWeight, maxWidth, measureFn) {
-    var str = String(text == null ? '' : text).trim();
-    if (!str || maxWidth <= 0) return '';
-    var measure = typeof measureFn === 'function' ? measureFn : measureBrickText;
-    if (measure(str, fontSize, fontWeight) <= maxWidth) return str;
-    var ellipsis = '...';
-    var ellW = measure(ellipsis, fontSize, fontWeight);
-    if (ellW > maxWidth) return '';
-    var lo = 1;
-    var hi = str.length;
-    var best = '';
-    while (lo <= hi) {
-      var mid = (lo + hi) >> 1;
-      var cand = str.slice(0, mid).trimEnd() + ellipsis;
-      if (measure(cand, fontSize, fontWeight) <= maxWidth) {
-        best = cand;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return best;
-  }
-
   function formatAvgQtyCompact(qty) {
     var n = Number(qty);
     if (!Number.isFinite(n) || n <= 0) return '0';
@@ -580,141 +528,30 @@
 
   function formatBrickQtyLine(brick, innerW) {
     var cfg = SPVDash.Config;
+    var fQtyText = cfg.formatNum(brick.forecastQty);
     if (brick.isScaled) {
       return innerW >= 185
-        ? cfg.formatNum(brick.forecastQty) + ' u · Stok ' + cfg.formatNum(brick.stock)
-        : cfg.formatNum(brick.forecastQty) + ' u';
+        ? fQtyText + ' u · Stok ' + cfg.formatNum(brick.stock)
+        : fQtyText + ' u';
     }
     if (brick.isStockCapped) {
       return innerW >= 185
-        ? cfg.formatNum(brick.forecastQty) + ' u (stok) · avg ' + formatAvgQtyCompact(brick.avgQty3m)
-        : cfg.formatNum(brick.forecastQty) + ' u (stok)';
+        ? fQtyText + ' u (stok) · avg ' + formatAvgQtyCompact(brick.avgQty3m)
+        : fQtyText + ' u (stok)';
     }
     return innerW >= 175
-      ? formatAvgQtyCompact(brick.forecastQty) + ' u/bln · Stok ' + cfg.formatNum(brick.stock)
-      : formatAvgQtyCompact(brick.forecastQty) + ' u/bln';
+      ? fQtyText + ' u · Stok ' + cfg.formatNum(brick.stock)
+      : fQtyText + ' u';
   }
 
   function computeSquarifiedLayout(items, x, y, width, height) {
-    var list = Array.isArray(items) ? items : [];
-    if (!list.length || width <= 0 || height <= 0) return [];
-
-    var entries = [];
-    var totalVal = 0;
-    for (var i = 0; i < list.length; i++) {
-      var v = Number(list[i] && list[i].contrib);
-      if (Number.isFinite(v) && v > 0) {
-        totalVal += v;
-        entries.push({ item: list[i], index: i, val: v, area: 0 });
-      }
-    }
-    if (!entries.length || totalVal <= 0) return [];
-
-    entries.sort(function (a, b) { return b.val - a.val || a.index - b.index; });
-    var totalArea = width * height;
-    for (var j = 0; j < entries.length; j++) {
-      entries[j].area = (entries[j].val / totalVal) * totalArea;
-    }
-
-    var rx = x;
-    var ry = y;
-    var rw = width;
-    var rh = height;
-    var out = new Array(list.length);
-
-    function worstRatio(rowArr, sideLen) {
-      if (!rowArr.length || sideLen <= 0) return Infinity;
-      var sumA = 0;
-      var maxA = 0;
-      var minA = Infinity;
-      for (var k = 0; k < rowArr.length; k++) {
-        var a = rowArr[k].area;
-        sumA += a;
-        if (a > maxA) maxA = a;
-        if (a < minA) minA = a;
-      }
-      if (minA <= 0 || sumA <= 0) return Infinity;
-      var s2 = sideLen * sideLen;
-      var sum2 = sumA * sumA;
-      return Math.max((s2 * maxA) / sum2, sum2 / (s2 * minA));
-    }
-
-    function commitRow(rowArr, isFinal) {
-      if (!rowArr.length || rw <= 0 || rh <= 0) return;
-      var sumA = 0;
-      for (var k = 0; k < rowArr.length; k++) sumA += rowArr[k].area;
-      if (sumA <= 0) return;
-
-      if (rw >= rh) {
-        var stripW = isFinal ? rw : Math.min(rw, sumA / rh);
-        var curY = ry;
-        for (var a = 0; a < rowArr.length; a++) {
-          var isLastInRow = a === rowArr.length - 1;
-          var itemH = isLastInRow ? Math.max(0, (ry + rh) - curY) : (stripW > 0 ? rowArr[a].area / stripW : 0);
-          out[rowArr[a].index] = {
-            x: rx,
-            y: curY,
-            w: Math.max(0, stripW),
-            h: Math.max(0, itemH),
-            item: rowArr[a].item,
-            index: rowArr[a].index
-          };
-          curY += itemH;
-        }
-        rx += stripW;
-        rw = Math.max(0, rw - stripW);
-      } else {
-        var stripH = isFinal ? rh : Math.min(rh, sumA / rw);
-        var curX = rx;
-        for (var b = 0; b < rowArr.length; b++) {
-          var isLastCol = b === rowArr.length - 1;
-          var itemW = isLastCol ? Math.max(0, (rx + rw) - curX) : (stripH > 0 ? rowArr[b].area / stripH : 0);
-          out[rowArr[b].index] = {
-            x: curX,
-            y: ry,
-            w: Math.max(0, itemW),
-            h: Math.max(0, stripH),
-            item: rowArr[b].item,
-            index: rowArr[b].index
-          };
-          curX += itemW;
-        }
-        ry += stripH;
-        rh = Math.max(0, rh - stripH);
-      }
-    }
-
-    var row = [];
-    var idx = 0;
-    while (idx < entries.length) {
-      var cand = entries[idx];
-      var side = Math.min(rw, rh);
-      if (!row.length) {
-        row.push(cand);
-        idx++;
-      } else {
-        var curW = worstRatio(row, side);
-        var nextRow = row.concat([cand]);
-        var nextW = worstRatio(nextRow, side);
-        if (nextW <= curW) {
-          row = nextRow;
-          idx++;
-        } else {
-          commitRow(row, false);
-          row = [];
-        }
-      }
-    }
-    if (row.length) {
-      commitRow(row, true);
-    }
-
-    return out.filter(Boolean);
+    return SPVDash.BrickBoard.computeSquarifiedLayout(items, x, y, width, height);
   }
 
   function computeBrickLabelPlan(brick, bw, bh, measureFn) {
     var cfg = SPVDash.Config;
-    var measure = typeof measureFn === 'function' ? measureFn : measureBrickText;
+    var bb = SPVDash.BrickBoard;
+    var measure = typeof measureFn === 'function' ? measureFn : bb.measureText;
     var padX = bw >= 120 ? 10 : (bw >= 76 ? 7 : 4);
     var padY = bh >= 90 ? 9 : (bh >= 44 ? 6 : 3);
     var innerW = Math.floor(bw - padX * 2);
@@ -730,30 +567,6 @@
     var brandRaw = String(brick.brand || '');
     var scaleRef = Math.min(bw, bh);
 
-    function layoutFits(candidates, gap) {
-      var yCur = padY;
-      var placed = [];
-      for (var i = 0; i < candidates.length; i++) {
-        var c = candidates[i];
-        var txt = truncateTextToWidth(c.raw, c.fontSize, c.fontWeight, innerW, measure);
-        if (!txt) return null;
-        if (c.minChars && txt.replace(/\.\.\.$/, '').length < c.minChars) return null;
-        var lh = Math.ceil(c.fontSize * 1.24);
-        if (placed.length > 0) yCur += gap;
-        if (yCur + lh > bh - padY + 0.01) return null;
-        placed.push({
-          text: txt,
-          fontSize: c.fontSize,
-          fontWeight: c.fontWeight,
-          lineHeight: lh,
-          colorType: c.colorType,
-          yOffset: yCur
-        });
-        yCur += lh;
-      }
-      return placed;
-    }
-
     // Tier 3 (full): large bricks show SKU 2 + Qty + Value (plus Brand eyebrow on extra-large bricks)
     if (innerW >= 104 && innerH >= 54) {
       var skuFs = Math.max(11, Math.min(15, Number((9.5 + scaleRef * 0.03).toFixed(1))));
@@ -762,22 +575,22 @@
       var qtyRaw = formatBrickQtyLine(brick, innerW);
 
       if (innerW >= 150 && innerH >= 88 && brandRaw) {
-        var fullWithBrand = layoutFits([
+        var fullWithBrand = bb.layoutLines([
           { raw: brandRaw, fontSize: 9.5, fontWeight: 800, colorType: 'eyebrow', minChars: 3 },
           { raw: skuRaw, fontSize: skuFs, fontWeight: 800, colorType: 'primary', minChars: 4 },
           { raw: qtyRaw, fontSize: metaFs, fontWeight: 600, colorType: 'muted', minChars: 3 },
           { raw: compactVal, fontSize: valFs, fontWeight: 800, colorType: 'value', minChars: 4 }
-        ], 3);
+        ], 3, padY, innerW, bh, measure);
         if (fullWithBrand) {
           return { tier: 'full', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: fullWithBrand };
         }
       }
 
-      var fullNoBrand = layoutFits([
+      var fullNoBrand = bb.layoutLines([
         { raw: skuRaw, fontSize: skuFs, fontWeight: 800, colorType: 'primary', minChars: 4 },
         { raw: qtyRaw, fontSize: metaFs, fontWeight: 600, colorType: 'muted', minChars: 3 },
         { raw: compactVal, fontSize: valFs, fontWeight: 800, colorType: 'value', minChars: 4 }
-      ], 2);
+      ], 2, padY, innerW, bh, measure);
       if (fullNoBrand) {
         return { tier: 'full', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: fullNoBrand };
       }
@@ -789,10 +602,10 @@
       var medValFs = Math.max(9, Math.min(11.5, Number((medSkuFs - 0.5).toFixed(1))));
       var medValCandidate = measure(compactVal, medValFs, 700) <= innerW ? compactVal : shortVal;
       if (measure(medValCandidate, medValFs, 700) <= innerW) {
-        var medPlaced = layoutFits([
+        var medPlaced = bb.layoutLines([
           { raw: skuRaw, fontSize: medSkuFs, fontWeight: 800, colorType: 'primary', minChars: 3 },
           { raw: medValCandidate, fontSize: medValFs, fontWeight: 700, colorType: 'value', minChars: 3 }
-        ], 2);
+        ], 2, padY, innerW, bh, measure);
         if (medPlaced) {
           return { tier: 'medium', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: medPlaced };
         }
@@ -803,17 +616,17 @@
     if (innerW >= 28 && innerH >= 14) {
       var oneFs = Math.max(8.5, Math.min(10.5, Math.floor(innerH * 0.72)));
       if (innerW >= 54) {
-        var oneSku = layoutFits([
+        var oneSku = bb.layoutLines([
           { raw: skuRaw, fontSize: oneFs, fontWeight: 700, colorType: 'primary', minChars: 3 }
-        ], 0);
+        ], 0, padY, innerW, bh, measure);
         if (oneSku) {
           return { tier: 'compact', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: oneSku };
         }
       }
       if (measure(shortVal, oneFs, 700) <= innerW) {
-        var oneVal = layoutFits([
+        var oneVal = bb.layoutLines([
           { raw: shortVal, fontSize: oneFs, fontWeight: 700, colorType: 'value', minChars: 2 }
-        ], 0);
+        ], 0, padY, innerW, bh, measure);
         if (oneVal) {
           return { tier: 'compact', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: oneVal };
         }
@@ -932,18 +745,19 @@
     }
     if (emptyReason === 'no-history') {
       return {
-        title: 'Data 3 bulan sebelumnya belum tersedia',
-        desc: 'Tidak ada histori penjualan 3 bulan kalender sebelum periode terpilih untuk menyusun blok SKU 2.'
+        title: 'Data 90 hari sebelumnya belum tersedia',
+        desc: 'Tidak ada data penjualan dalam jendela 90 hari sebelum periode terpilih untuk menyusun blok SKU 2.'
       };
     }
     return {
       title: 'Tidak ada SKU 2 berstok yang memenuhi syarat',
-      desc: 'Brand yang masih kurang target tidak memiliki SKU 2 dengan stok > 0 dan penjualan pada ' + (priorWindowLabel || '3 bulan sebelumnya') + '.'
+      desc: 'Brand yang masih kurang target tidak memiliki SKU 2 dengan stok > 0 dan penjualan pada ' + (priorWindowLabel || '90 hari sebelumnya') + '.'
     };
   }
 
   function renderBuildingBlockBoard(bbData) {
     var cfg = SPVDash.Config;
+    var bb = SPVDash.BrickBoard;
     var th = cfg.getChartTheme();
     var isDark = th.isDark;
 
@@ -958,7 +772,7 @@
 
     var bricks = (bbData && bbData.bricks) || [];
     if (winChip) {
-      winChip.textContent = 'Basis 3 bln: ' + ((bbData && bbData.priorWindowLabel) || '-');
+      winChip.textContent = 'Basis 90 hari: ' + ((bbData && bbData.priorWindowLabel) || '-');
     }
     if (totChip) {
       totChip.textContent = bricks.length
@@ -969,7 +783,7 @@
     if (footnoteEl) {
       if (bricks.length) {
         var noteParts = [
-          'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target; diskalakan ke kekurangan jika dasar melebihi kekurangan (toleransi +/-5% Target), tanpa skala naik jika dasar di bawah kekurangan.'
+          'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target (basis penjualan 90 hari sebelumnya); diskalakan ke kekurangan jika dasar melebihi kekurangan (toleransi +/-5% Target), tanpa skala naik jika dasar di bawah kekurangan.'
         ];
         if (bbData.scaledBrandCount > 0) {
           noteParts.push(bbData.scaledBrandCount + ' brand disesuaikan proporsional.');
@@ -980,7 +794,7 @@
         noteParts.push('Brand tercapai tidak ditampilkan.');
         footnoteEl.textContent = noteParts.join(' ');
       } else {
-        footnoteEl.textContent = 'Kombinasi forecast mengambil hingga top 5 type SKU 2 DEVICE berstok (> 0) per brand yang masih kekurangan target.';
+        footnoteEl.textContent = 'Kombinasi forecast mengambil hingga top 5 type SKU 2 DEVICE berstok (> 0) berdasarkan penjualan 90 hari sebelumnya per brand yang masih kekurangan target.';
       }
     }
 
@@ -1039,7 +853,7 @@
             ? 'Qty Forecast: <b>' + cfg.formatNum(d.forecastQty) + ' unit</b> <i>(skala ' + cfg.formatPct(d.scaleFactor * 100) + ')</i>'
             : (d.isStockCapped
               ? 'Qty Forecast: <b>' + cfg.formatNum(d.forecastQty) + ' unit</b> <i>(dibatasi stok)</i>'
-              : 'Qty Forecast: <b>' + formatAvgQtyCompact(d.forecastQty) + ' unit</b> <i>(rata-rata 3 bln)</i>');
+              : 'Qty Forecast: <b>' + cfg.formatNum(d.forecastQty) + ' unit</b> <i>(basis 90 hari)</i>');
           var lines = [
             '<strong>' + cfg.escapeHtml(d.sku2) + '</strong>',
             swatch + 'Brand: <b>' + cfg.escapeHtml(d.brand) + '</b>' + (d.cat2 ? ' (' + cfg.escapeHtml(d.cat2) + ')' : ''),
@@ -1069,78 +883,10 @@
           var b = rect.item;
           var pal = getBrickBrandPalette(b.brand, isDark);
           var gap = rect.w > 14 && rect.h > 14 ? 2 : (rect.w > 6 && rect.h > 6 ? 1 : 0);
-          var bx = rect.x + gap;
-          var by = rect.y + gap;
           var bw = Math.max(1, rect.w - gap * 2);
           var bh = Math.max(1, rect.h - gap * 2);
-          var radius = Math.min(5, bw / 4, bh / 4);
-
-          var children = [{
-            type: 'rect',
-            shape: { x: bx, y: by, width: bw, height: bh, r: radius },
-            style: { fill: pal.fill },
-            emphasis: {
-              style: {
-                stroke: focusStroke,
-                lineWidth: 2,
-                shadowBlur: 12,
-                shadowColor: focusShadow
-              }
-            }
-          }];
-
-          if (bw >= 8 && bh >= 8) {
-            children.push({
-              type: 'rect',
-              silent: true,
-              shape: { x: bx + 1, y: by + 1, width: Math.max(1, bw - 2), height: 2, r: 1 },
-              style: { fill: pal.bevel, opacity: 0.68 }
-            });
-          }
-          if (bw >= 8 && bh >= 10) {
-            children.push({
-              type: 'rect',
-              silent: true,
-              shape: { x: bx + 1, y: by + bh - 3, width: Math.max(1, bw - 2), height: 2, r: 1 },
-              style: { fill: pal.shade, opacity: 0.72 }
-            });
-          }
-
-          var plan = computeBrickLabelPlan(b, bw, bh, measureBrickText);
-          for (var li = 0; li < plan.lines.length; li++) {
-            var line = plan.lines[li];
-            var textFill = '#FFFFFF';
-            if (line.colorType === 'eyebrow') {
-              textFill = pal.bevel;
-            } else if (line.colorType === 'muted') {
-              textFill = 'rgba(255, 255, 255, 0.86)';
-            } else if (line.colorType === 'value') {
-              textFill = '#F8FAFC';
-            }
-            children.push({
-              type: 'text',
-              silent: true,
-              style: {
-                x: bx + plan.padX,
-                y: by + line.yOffset,
-                text: line.text,
-                fill: textFill,
-                font: line.fontWeight + ' ' + line.fontSize + 'px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                align: 'left',
-                verticalAlign: 'top',
-                width: plan.innerW,
-                overflow: 'truncate',
-                ellipsis: '...',
-                textShadowColor: 'rgba(0, 0, 0, 0.55)',
-                textShadowBlur: 2
-              }
-            });
-          }
-
-          return {
-            type: 'group',
-            children: children
-          };
+          var plan = computeBrickLabelPlan(b, bw, bh, bb.measureText);
+          return bb.buildBrickGroup(rect, pal, plan, focusStroke, focusShadow);
         },
         data: bricks.map(function (b) {
           return {
@@ -1236,9 +982,7 @@
         sumStock += Number(r.stock) || 0;
         sumForecastQty += Number(r.forecastQty) || 0;
         sumContrib += Number(r.contrib) || 0;
-        var forecastQtyText = r.isScaled
-          ? cfg.formatNum(r.forecastQty) + ' u'
-          : formatAvgQtyCompact(r.forecastQty) + ' u';
+        var forecastQtyText = cfg.formatNum(r.forecastQty) + ' u';
 
         return '<tr>' +
           '<td><span class="s3-bb-table-brand-cell">' +
@@ -1256,10 +1000,7 @@
     }
 
     if (tfoot) {
-      var allIntegerForecast = sorted.every(function (r) {
-        return r.isScaled || Math.abs(r.forecastQty - Math.round(r.forecastQty)) < 0.05;
-      });
-      var totalForecastText = (allIntegerForecast ? cfg.formatNum(sumForecastQty) : formatAvgQtyCompact(sumForecastQty)) + ' u';
+      var totalForecastText = cfg.formatNum(sumForecastQty) + ' u';
       var weightedAspText = sumForecastQty > 0 ? cfg.formatIDR(sumContrib / sumForecastQty) : '-';
       tfoot.innerHTML = '<tr class="s3-bb-tfoot-row">' +
         '<td>Total</td>' +
@@ -1367,7 +1108,13 @@
         if (tabChartIds.length && SPVDash.Exporter && typeof SPVDash.Exporter.resizeCharts === 'function') {
           SPVDash.Exporter.resizeCharts(tabChartIds);
         }
-        if (target === 'bblock' && lastBblockData) {
+        if (target === 'stock' && lastData) {
+          var stockDom = document.getElementById('chart-s3-treemap');
+          if (stockDom && !stockDom.hidden && stockDom.clientWidth > 0 &&
+            (stockDom.clientWidth !== lastStockBoardBox.w || stockDom.clientHeight !== lastStockBoardBox.h)) {
+            renderStockTreemap(lastData);
+          }
+        } else if (target === 'bblock' && lastBblockData) {
           var bbDom = document.getElementById('chart-s3-bblock');
           if (bbDom && !bbDom.hidden && bbDom.clientWidth > 0 &&
             (bbDom.clientWidth !== lastBblockBox.w || bbDom.clientHeight !== lastBblockBox.h)) {
@@ -1384,7 +1131,13 @@
     if (tabChartIds.length && SPVDash.Exporter && typeof SPVDash.Exporter.resizeCharts === 'function') {
       SPVDash.Exporter.resizeCharts(tabChartIds);
     }
-    if (active === 'bblock' && lastBblockData) {
+    if (active === 'stock' && lastData) {
+      var stockDom = document.getElementById('chart-s3-treemap');
+      if (stockDom && !stockDom.hidden && stockDom.clientWidth > 0 &&
+        (stockDom.clientWidth !== lastStockBoardBox.w || stockDom.clientHeight !== lastStockBoardBox.h)) {
+        renderStockTreemap(lastData);
+      }
+    } else if (active === 'bblock' && lastBblockData) {
       var bbDom = document.getElementById('chart-s3-bblock');
       if (bbDom && !bbDom.hidden && bbDom.clientWidth > 0 &&
         (bbDom.clientWidth !== lastBblockBox.w || bbDom.clientHeight !== lastBblockBox.h)) {
@@ -1504,7 +1257,7 @@
         try {
           var isBblock = normalizeTabKey(state.activeTab) === 'bblock';
           await SPVDash.Exporter.exportSectionPng(document.getElementById('section-stock'), {
-            title: isBblock ? '3. Stock (Building Block SKU 2)' : '3. Stock (Treemap SKU 2 & Runrate SKU)',
+            title: isBblock ? '3. Stock (Building Block SKU 2)' : '3. Stock (Total Available Stock & Runrate SKU)',
             filtersText: getFiltersText(),
             updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
             fileName: (isBblock ? 'SPV-3-Building-Block-' : 'SPV-3-Stock-') + state.year + '.png'
@@ -1518,31 +1271,38 @@
       });
     }
 
-    var bbResizeTimer = null;
-    function scheduleBblockReflow(delay) {
-      if (state.activeTab !== 'bblock' || !lastBblockData || !lastBblockData.bricks || !lastBblockData.bricks.length) return;
-      if (bbResizeTimer) clearTimeout(bbResizeTimer);
-      bbResizeTimer = setTimeout(function () {
-        if (state.activeTab !== 'bblock') return;
-        var bbDom = document.getElementById('chart-s3-bblock');
-        if (!bbDom || bbDom.hidden || bbDom.clientWidth <= 0) return;
-        if (bbDom.clientWidth === lastBblockBox.w && bbDom.clientHeight === lastBblockBox.h) return;
-        renderBuildingBlockBoard(lastBblockData);
+    var boardResizeTimer = null;
+    function scheduleBoardReflow(delay) {
+      if (boardResizeTimer) clearTimeout(boardResizeTimer);
+      boardResizeTimer = setTimeout(function () {
+        if (state.activeTab === 'stock' && lastData && lastData.treemapData && lastData.treemapData.length && lastData.totalStockUnits > 0) {
+          var stockDom = document.getElementById('chart-s3-treemap');
+          if (stockDom && !stockDom.hidden && stockDom.clientWidth > 0 &&
+            (stockDom.clientWidth !== lastStockBoardBox.w || stockDom.clientHeight !== lastStockBoardBox.h)) {
+            renderStockTreemap(lastData);
+          }
+        } else if (state.activeTab === 'bblock' && lastBblockData && lastBblockData.bricks && lastBblockData.bricks.length) {
+          var bbDom = document.getElementById('chart-s3-bblock');
+          if (bbDom && !bbDom.hidden && bbDom.clientWidth > 0 &&
+            (bbDom.clientWidth !== lastBblockBox.w || bbDom.clientHeight !== lastBblockBox.h)) {
+            renderBuildingBlockBoard(lastBblockData);
+          }
+        }
       }, delay);
     }
 
     root.addEventListener('resize', function () {
-      scheduleBblockReflow(160);
+      scheduleBoardReflow(160);
     });
 
     if (typeof ResizeObserver !== 'undefined') {
+      var boardObserver = new ResizeObserver(function () {
+        scheduleBoardReflow(120);
+      });
+      var stockContainer = document.getElementById('chart-s3-treemap');
       var bbContainer = document.getElementById('chart-s3-bblock');
-      if (bbContainer) {
-        var bbObserver = new ResizeObserver(function () {
-          scheduleBblockReflow(120);
-        });
-        bbObserver.observe(bbContainer);
-      }
+      if (stockContainer) boardObserver.observe(stockContainer);
+      if (bbContainer) boardObserver.observe(bbContainer);
     }
   }
 
@@ -1579,6 +1339,7 @@
     getBuildingBlockSort: function () { return { sortBy: state.bblockSortBy, sortDir: state.bblockSortDir }; },
     _sortBuildingBlockRows: sortBuildingBlockRows,
     _computeSquarifiedLayout: computeSquarifiedLayout,
-    _computeBrickLabelPlan: computeBrickLabelPlan
+    _computeBrickLabelPlan: computeBrickLabelPlan,
+    _computeStockBrickLabelPlan: computeStockBrickLabelPlan
   };
 })(typeof window !== 'undefined' ? window : globalThis);

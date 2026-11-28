@@ -880,6 +880,32 @@
      Section 2: Top SKU (Top 10 Chart + Top 20 Table) + CATEGORY 2 + Weekday ASP Radar
      ------------------------------------------------------------------------ */
 
+  function getSection2AvailableBrands(dataset, filters) {
+    var cfg = getConfig();
+    var year = Number(filters.year);
+    var availMonths = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[year]) || [1];
+    var msel = makeMonthSelection(filters.months || filters.month, availMonths[availMonths.length - 1]);
+    var monthSet = msel.set;
+
+    var storeId = getStoreIdByKey(dataset, filters.store || 'ALL');
+    var cat2Filter = filters.cat2 && filters.cat2 !== 'ALL' ? cfg.normStr(filters.cat2) : 'ALL';
+
+    var brandIdsSeen = Object.create(null);
+    var smbc = dataset.salesMonthBrandCat2 || [];
+    for (var i = 0; i < smbc.length; i++) {
+      var r = smbc[i];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+      if (cat2Filter !== 'ALL' && r[4] !== cat2Filter) continue;
+      if (r[3] !== -1) brandIdsSeen[r[3]] = true;
+    }
+
+    return Object.keys(brandIdsSeen)
+      .map(function (idStr) { return dataset.brandList[Number(idStr)]; })
+      .filter(Boolean)
+      .sort(function (a, b) { return a.key.localeCompare(b.key); });
+  }
+
   function getSection2Data(dataset, filters) {
     var cfg = getConfig();
     var year = Number(filters.year);
@@ -1459,36 +1485,23 @@
       return b.deficit - a.deficit || a.brand.localeCompare(b.brand, 'id');
     });
 
-    // 2. Prior 3 calendar months before earliest selected month
+    // 2. Rolling 90-day window ending the day before the 1st of earliest selected month
     var anchorMonth = selectedMonths[0];
-    var priorMonths = [];
-    var priorMonthSet = Object.create(null);
-    for (var off = 3; off >= 1; off--) {
-      var pm = anchorMonth - off;
-      var py = year;
-      while (pm <= 0) {
-        pm += 12;
-        py -= 1;
-      }
-      var availForPy = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[py]) || [];
-      if (availForPy.indexOf(pm) !== -1) {
-        priorMonths.push({ year: py, month: pm });
-        priorMonthSet[py + '|' + pm] = true;
-      }
+    var anchorStartMs = Date.UTC(year, anchorMonth - 1, 1);
+    var winEndMs = anchorStartMs - 86400000;
+    var winStartMs = anchorStartMs - 90 * 86400000;
+    function utcMsToYmd(utcMs) {
+      var d = new Date(utcMs);
+      var y = d.getUTCFullYear();
+      var m = d.getUTCMonth() + 1;
+      var day = d.getUTCDate();
+      return y + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (day < 10 ? '0' + day : String(day));
     }
-    var priorDivisor = priorMonths.length;
-    var priorWindowLabel = '-';
-    if (priorMonths.length === 1) {
-      priorWindowLabel = (cfg.MONTH_NAMES_ID[priorMonths[0].month - 1] || String(priorMonths[0].month)) + ' ' + priorMonths[0].year;
-    } else if (priorMonths.length > 1) {
-      var pFirst = priorMonths[0];
-      var pLast = priorMonths[priorMonths.length - 1];
-      var fName = cfg.MONTH_NAMES_ID[pFirst.month - 1] || String(pFirst.month);
-      var lName = cfg.MONTH_NAMES_ID[pLast.month - 1] || String(pLast.month);
-      priorWindowLabel = pFirst.year === pLast.year
-        ? (fName + ' - ' + lName + ' ' + pLast.year)
-        : (fName + ' ' + pFirst.year + ' - ' + lName + ' ' + pLast.year);
-    }
+    var windowStartYmd = utcMsToYmd(winStartMs);
+    var windowEndYmd = utcMsToYmd(winEndMs);
+    var WINDOW_DAYS = 90;
+    var WINDOW_MONTH_DIVISOR = 3;
+    var priorWindowLabel = cfg.formatShortDateRange(windowStartYmd, windowEndYmd);
 
     // 3. Available Stock per (brandKey, sku2Id) respecting active Store filter
     var stockByKey = Object.create(null);
@@ -1505,37 +1518,39 @@
       if (!cat2ByKey[skKey] && sr[2]) cat2ByKey[skKey] = sr[2];
     }
 
-    // 4. Prior 3-month DEVICE Sales per (brandKey, sku2Id) for deficit brands only
+    // 4. Prior 90-day DEVICE Sales per (brandKey, sku2Id) for deficit brands only
     var sales3mMap = Object.create(null);
-    if (deficitBrands.length > 0 && priorDivisor > 0) {
-      var cube = dataset.salesSalesmanSku2 || [];
-      for (var ci = 0; ci < cube.length; ci++) {
-        var r = cube[ci];
-        if (r[5] !== 0) continue; // DEVICE only
-        if (!priorMonthSet[r[0] + '|' + r[1]]) continue;
-        if (storeId !== -1 && r[2] !== storeId) continue;
-        if (r[4] === -1 || r[6] === -1) continue;
-        var rBrandKey = dataset.brandList[r[4]] ? dataset.brandList[r[4]].key : '';
-        if (!deficitBrandSet[rBrandKey]) continue;
+    var windowRowCount = 0;
+    var dailySku2Cube = dataset.salesDailySku2 || [];
+    for (var ci = 0; ci < dailySku2Cube.length; ci++) {
+      var r = dailySku2Cube[ci];
+      var rowMs = Date.UTC(r[0], r[1] - 1, r[2]);
+      if (rowMs < winStartMs || rowMs > winEndMs) continue;
+      if (storeId !== -1 && r[3] !== storeId) continue;
+      windowRowCount++;
+      if (deficitBrands.length === 0) continue;
+      if (r[4] === -1 || r[5] === -1) continue;
+      var rBrandKey = dataset.brandList[r[4]] ? dataset.brandList[r[4]].key : '';
+      if (!deficitBrandSet[rBrandKey]) continue;
 
-        var cKey = rBrandKey + '|' + r[6];
-        var acc = sales3mMap[cKey];
-        if (!acc) {
-          var s2Meta = dataset.sku2List[r[6]];
-          acc = {
-            key: cKey,
-            brand: rBrandKey,
-            sku2Id: r[6],
-            sku2: s2Meta ? s2Meta.name : String(r[6]),
-            sumNet: 0,
-            sumQty: 0
-          };
-          sales3mMap[cKey] = acc;
-        }
-        acc.sumNet += r[8];
-        acc.sumQty += r[7];
+      var cKey = rBrandKey + '|' + r[5];
+      var acc = sales3mMap[cKey];
+      if (!acc) {
+        var s2Meta = dataset.sku2List[r[5]];
+        acc = {
+          key: cKey,
+          brand: rBrandKey,
+          sku2Id: r[5],
+          sku2: s2Meta ? s2Meta.name : String(r[5]),
+          sumNet: 0,
+          sumQty: 0
+        };
+        sales3mMap[cKey] = acc;
       }
+      acc.sumQty += r[6];
+      acc.sumNet += r[7];
     }
+    var hasHistoryInWindow = windowRowCount > 0;
 
     // 5. Per-brand candidate sorting, stock capping, top-5 selection & proportional deficit scaling
     var TOP_N_PER_BRAND = 5;
@@ -1556,16 +1571,18 @@
       for (var sci = 0; sci < salesCandidates.length; sci++) {
         var sc = salesCandidates[sci];
         if (sc.brand !== db.brand) continue;
-        var availStock = stockByKey[sc.key] || 0;
+        var availStock = Math.floor(stockByKey[sc.key] || 0);
         if (availStock <= 0) continue;
-        var avgNet3m = sc.sumNet / priorDivisor;
+        var avgNet3m = sc.sumNet / WINDOW_MONTH_DIVISOR;
         if (!Number.isFinite(avgNet3m) || avgNet3m <= 0) continue;
 
-        var avgQty3m = sc.sumQty / priorDivisor;
-        var avgUnitPrice = avgQty3m > 0 ? (avgNet3m / avgQty3m) : 0;
-        var isStockCapped = avgQty3m > 0 && availStock < avgQty3m;
+        var avgQty3m = sc.sumQty / WINDOW_MONTH_DIVISOR;
+        if (!Number.isFinite(avgQty3m) || avgQty3m <= 0) continue;
+        var avgUnitPrice = sc.sumQty > 0 ? (sc.sumNet / sc.sumQty) : 0;
+        if (!Number.isFinite(avgUnitPrice) || avgUnitPrice <= 0) continue;
+        var isStockCapped = availStock < avgQty3m;
         var baseQty = isStockCapped ? availStock : avgQty3m;
-        var baseContrib = isStockCapped ? avgNet3m * (availStock / avgQty3m) : avgNet3m;
+        var baseContrib = isStockCapped ? (availStock * avgUnitPrice) : avgNet3m;
         if (!Number.isFinite(baseContrib) || baseContrib <= 0) continue;
 
         brandCands.push({
@@ -1616,7 +1633,7 @@
             candItem.contrib = roundedQty * candItem.avgUnitPrice;
           } else {
             candItem.forecastQty = 0;
-            candItem.contrib = candItem.baseContrib * scaleFactor;
+            candItem.contrib = 0;
           }
           totalFinal += candItem.contrib;
         }
@@ -1704,6 +1721,14 @@
             picked[bestZeroIdx].contrib = picked[bestZeroIdx].avgUnitPrice;
           }
         }
+      } else {
+        // Unscaled brands: round Qty Forecast to nearest whole unit (min 1 if avgQty3m > 0 & stock > 0)
+        for (var ui2 = 0; ui2 < picked.length; ui2++) {
+          var uCand = picked[ui2];
+          var roundedUnscaled = Math.min(uCand.stock, Math.max(1, Math.round(uCand.baseQty)));
+          uCand.forecastQty = roundedUnscaled;
+          uCand.contrib = roundedUnscaled * uCand.avgUnitPrice;
+        }
       }
 
       var cumContrib = 0;
@@ -1711,7 +1736,7 @@
       var brandCappedCount = 0;
       for (var pi = 0; pi < picked.length; pi++) {
         var item = picked[pi];
-        if (!Number.isFinite(item.contrib) || item.contrib <= 0) continue;
+        if (!Number.isFinite(item.contrib) || item.contrib <= 0 || item.forecastQty <= 0) continue;
         cumContrib += item.contrib;
         pickedCount++;
         if (item.isStockCapped) {
@@ -1781,7 +1806,7 @@
       emptyReason = 'no-target';
     } else if (!brandSummaries.length) {
       emptyReason = 'all-achieved';
-    } else if (priorDivisor === 0) {
+    } else if (!hasHistoryInWindow) {
       emptyReason = 'no-history';
     } else if (!allBricks.length) {
       emptyReason = 'no-stocked-candidates';
@@ -1792,8 +1817,10 @@
       year: year,
       storeKey: storeKey,
       hasTargetForPeriod: hasTargetForPeriod,
-      priorMonths: priorMonths,
-      priorDivisor: priorDivisor,
+      windowStartYmd: windowStartYmd,
+      windowEndYmd: windowEndYmd,
+      windowDays: WINDOW_DAYS,
+      priorDivisor: WINDOW_MONTH_DIVISOR,
       priorWindowLabel: priorWindowLabel,
       brandSummaries: brandSummaries,
       bricks: allBricks,
@@ -2733,6 +2760,7 @@
   SPVDash.DataEngine = {
     parseWorkbookFile: parseWorkbookFile,
     getSection1Data: getSection1Data,
+    getSection2AvailableBrands: getSection2AvailableBrands,
     getSection2Data: getSection2Data,
     getSection3Data: getSection3Data,
     getSection3BuildingBlockData: getSection3BuildingBlockData,

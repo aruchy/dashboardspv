@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200..800&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SPV Sales &amp; Stock Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='18' fill='%233B82F6'/%3E%3Cpath d='M18 44V30M28 44V20M38 44V32M48 44V16' stroke='%23F1F6FF' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -2268,6 +2268,10 @@ a {
   display: none !important;
 }
 
+.s3-bb-board-shell .chart-box {
+  overflow: hidden;
+}
+
 .s3-bb-summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -2683,7 +2687,7 @@ a {
 .chart-box--pie { height: 350px; }
 .chart-box--compact { height: 290px; }
 .chart-box--heatmap { height: 545px; }
-.chart-box--treemap { height: 420px; }
+.chart-box--treemap { width: 100%; height: 420px; overflow: hidden; }
 .chart-box--bblock { width: 100%; height: 470px; overflow: hidden; }
 .chart-box--radar { height: 360px; }
 
@@ -4277,7 +4281,7 @@ a {
         </div>
       </div>
 
-      <p class="auth-desc">Masukkan password akses untuk membuka laporan penjualan, top SKU, stock treemap, performa salesman, dan payment.</p>
+      <p class="auth-desc">Masukkan password akses untuk membuka laporan penjualan, top SKU, available stock, performa salesman, dan payment.</p>
 
       <form id="auth-form" novalidate>
         <div class="field-group">
@@ -4961,12 +4965,12 @@ a {
                 </div>
                 <div id="s2-controls" class="section-controls">
                   <div class="filter-field">
-                    <label for="s2-brand" class="filter-label">Brand</label>
-                    <select id="s2-brand" class="select filter-select-brand"></select>
-                  </div>
-                  <div class="filter-field">
                     <label for="s2-cat2" class="filter-label">Category 2</label>
                     <select id="s2-cat2" class="select filter-select-brand"></select>
+                  </div>
+                  <div class="filter-field">
+                    <label for="s2-brand" class="filter-label">Brand</label>
+                    <select id="s2-brand" class="select filter-select-brand"></select>
                   </div>
                   <button type="button" id="export-s2-btn" class="btn btn--export">Export PNG</button>
                 </div>
@@ -5040,7 +5044,7 @@ a {
           </section>
 
           <!-- ================================================================
-               SECTION 3: STOCK TREEMAP (SKU 2, QTY) & SKU 2 RUNRATE + 30D SPARKLINES
+               SECTION 3: TOTAL AVAILABLE STOCK (SKU 2, QTY) & SKU 2 RUNRATE + 30D SPARKLINES
                ================================================================ -->
           <section id="section-stock" class="dash-section reveal-section" data-export-section aria-labelledby="s3-heading" hidden>
             <div class="export-banner">
@@ -5077,7 +5081,7 @@ a {
                   <button type="button" id="s3-tab-stock" class="s1-cat-tab is-active" role="tab" data-s3-tab="stock" aria-selected="true" aria-controls="s3-panel-stock" tabindex="0">Stock &amp; Runrate</button>
                   <button type="button" id="s3-tab-bblock" class="s1-cat-tab" role="tab" data-s3-tab="bblock" aria-selected="false" aria-controls="s3-panel-bblock" tabindex="-1">Building Block</button>
                 </div>
-                <span id="s3-cat-tab-hint" class="s1-cat-tab-hint">Menampilkan KPI stock, treemap SKU 2 &amp; runrate per kategori</span>
+                <span id="s3-cat-tab-hint" class="s1-cat-tab-hint">Menampilkan KPI stock, Total Available Stock &amp; runrate per kategori</span>
               </div>
 
               <div id="s3-panel-stock" class="s1-cat-panel" role="tabpanel" aria-labelledby="s3-tab-stock" data-s3-panel="stock">
@@ -5117,16 +5121,19 @@ a {
               </div>
             </div>
 
-            <!-- Item 3 / Item 7: Stock Treemap by SKU 2 (QTY) -->
+            <!-- Item 3 / Item 7: Total Available Stock by SKU 2 (QTY) -->
             <article class="chart-card">
               <div class="chart-card-head">
                 <div>
-                  <h3 class="chart-title">Treemap Stock SKU 2 (Unit QTY)</h3>
-                  <p class="chart-subtitle">Dikelompokkan per Brand dan SKU 2 berdasarkan Available Quantity (klik brand untuk zoom in)</p>
+                  <h3 class="chart-title">Total Available Stock</h3>
+                  <p class="chart-subtitle">Komposisi unit tersedia per SKU 2 lintas brand (ukuran blok sebanding dengan Available Quantity)</p>
                 </div>
                 <span id="s3-treemap-chip" class="pill-chip pill-chip--amber tabular-nums">-</span>
               </div>
-              <div id="chart-s3-treemap" class="chart-box chart-box--treemap" data-chart-id="chart-s3-treemap"></div>
+              <div id="s3-stock-legend" class="s3-bb-legend" aria-label="Legenda warna brand stock" hidden></div>
+              <div id="s3-stock-board-shell" class="s3-bb-board-shell">
+                <div id="chart-s3-treemap" class="chart-box chart-box--treemap" data-chart-id="chart-s3-treemap" role="img" aria-label="Papan Total Available Stock per SKU 2 lintas brand"></div>
+              </div>
               <div id="empty-s3-treemap" class="empty-state" hidden>
                 <p class="empty-state-title">Stock tidak ditemukan</p>
                 <p class="empty-state-desc">Tidak ada stok DEVICE untuk kombinasi Brand dan Toko terpilih.</p>
@@ -5316,7 +5323,7 @@ a {
                   <div class="chart-card-head">
                     <div>
                       <h3 class="chart-title">Papan Building Block (SKU 2 Berstok)</h3>
-                      <p class="chart-subtitle">Kombinasi forecast top 5 type SKU 2 berstok per brand kurang target, disesuaikan proporsional ke kekurangan target (toleransi &plusmn;5% Target; tanpa skala naik jika dasar di bawah kekurangan)</p>
+                      <p class="chart-subtitle">Kombinasi forecast top 5 type SKU 2 berstok per brand kurang target (basis 90 hari sebelumnya), disesuaikan proporsional ke kekurangan target (toleransi &plusmn;5% Target; tanpa skala naik jika dasar di bawah kekurangan)</p>
                     </div>
                     <div class="s3-bb-chips">
                       <span id="s3-bb-window-chip" class="pill-chip tabular-nums">-</span>
@@ -5540,7 +5547,7 @@ a {
           </section>
 
           <!-- ================================================================
-               SECTION 5: PAYMENT METHODS, BANK CONTRIBUTION & SKU 2 ORDER AMOUNT
+               SECTION 5: PAYMENT METHODS, KONTRIBUSI NAMA BANK & SKU 2 ORDER AMOUNT
                ================================================================ -->
           <section id="section-payment" class="dash-section reveal-section" data-export-section aria-labelledby="s5-heading" hidden>
             <div class="export-banner">
@@ -5627,11 +5634,13 @@ a {
                 <article class="chart-card">
                   <div class="chart-card-head">
                     <div>
-                      <h3 class="chart-title">Treemap Kontribusi Nama Bank</h3>
+                      <h3 class="chart-title">Kontribusi Nama Bank</h3>
                       <p class="chart-subtitle">Porsi Amount (%) masing-masing Nama Bank pada filter aktif</p>
                     </div>
                   </div>
-                  <div id="chart-s5-bank" class="chart-box chart-box--tall" data-chart-id="chart-s5-bank"></div>
+                  <div id="s5-bank-board-shell" class="s3-bb-board-shell">
+                    <div id="chart-s5-bank" class="chart-box chart-box--tall" data-chart-id="chart-s5-bank" role="img" aria-label="Papan Kontribusi Nama Bank berdasarkan nominal pembayaran"></div>
+                  </div>
                   <div id="empty-s5-bank" class="empty-state" hidden>
                     <p class="empty-state-title">Kontribusi Bank kosong</p>
                     <p class="empty-state-desc">Tidak ada nominal Amount positif pada kombinasi filter ini.</p>

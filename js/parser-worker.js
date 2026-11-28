@@ -962,6 +962,7 @@
     var monthDowDevMap = Object.create(null);
     var monthSkuMap = Object.create(null);
     var dailySkuMap = Object.create(null);
+    var dailySku2Map = Object.create(null);
     var salesmanSku2Map = Object.create(null);
     var weekList = [];
     var weekMap = Object.create(null);
@@ -1179,6 +1180,17 @@
           missingSku2DeviceCount++;
         } else {
           devSku2Id = getOrCreateSku2(rawSku2, brandId, cat2);
+        }
+
+        if (devSku2Id !== -1 && brandId !== -1) {
+          var ds2Key = dt.y + '|' + dt.m + '|' + dt.d + '|' + storeId + '|' + brandId + '|' + devSku2Id;
+          var ds2Agg = dailySku2Map[ds2Key];
+          if (!ds2Agg) {
+            ds2Agg = [dt.y, dt.m, dt.d, storeId, brandId, devSku2Id, 0, 0];
+            dailySku2Map[ds2Key] = ds2Agg;
+          }
+          ds2Agg[6] += qty;
+          ds2Agg[7] += net;
         }
 
         // Section 3 Runrate & 30d sparkline on full SKU basis (fallback to SKU 2 only if SKU missing)
@@ -1635,7 +1647,7 @@
     emit(98, 'Menyimpan ringkasan teragregasi...');
 
     return {
-      version: 4,
+      version: 5,
       meta: {
         fileName: fileName || 'Raw_Dashboard_v2.xlsx',
         uploadedAt: new Date().toISOString(),
@@ -1685,6 +1697,7 @@
       salesMonthDowDev: Object.values(monthDowDevMap),
       salesMonthSku: Object.values(monthSkuMap),
       salesDailySku: Object.values(dailySkuMap),
+      salesDailySku2: Object.values(dailySku2Map),
       salesSalesmanSku2: Object.values(salesmanSku2Map),
       runrate3mSku: Object.values(runrateMap),
       weekList: weekList,
