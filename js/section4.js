@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SPV Sales & Stock Dashboard - Section 4: Frontliner (Salesman x SKU 2 + Achievement)
+   SPV Sales & Stock Dashboard - Section 4: Frontliner (Achievement by Salesman + Sales Pertype)
    Global Filters + Category 3 & Dynamic Brand Filters + Search | Achievement by Salesman
    ========================================================================== */
 (function (root) {
@@ -544,7 +544,7 @@
       exportBtn.disabled = true;
       try {
         await SPVDash.Exporter.exportSectionPng(document.getElementById('section-salesman'), {
-          title: '4. Frontliner (Performa Salesman per SKU 2 & Achievement)',
+          title: '4. Frontliner (Achievement by Salesman & Sales Pertype)',
           filtersText: getFiltersText(),
           updatedText: SPVDash.Config.formatDateTime(currentDataset.meta.uploadedAt),
           fileName: 'SPV-4-Frontliner-' + state.year + '.png'

@@ -165,7 +165,7 @@
     }).join('');
   }
 
-  function computeStockBrickLabelPlan(brick, bw, bh, measureFn) {
+  function computeStockBrickLabelPlan(brick, bw, bh, measureFn, opts) {
     var cfg = SPVDash.Config;
     var bb = SPVDash.BrickBoard;
     var measure = typeof measureFn === 'function' ? measureFn : bb.measureText;
@@ -192,12 +192,15 @@
       var metaFs = Math.max(9.5, Math.min(11.5, Number((skuFs - 2).toFixed(1))));
       var valFs = Math.max(11, Math.min(14.5, Number((skuFs - 0.5).toFixed(1))));
 
-      if (innerW >= 150 && innerH >= 88 && brandRaw) {
-        var xlCandidates = [
-          { raw: brandRaw, fontSize: 9.5, fontWeight: 800, colorType: 'eyebrow', minChars: 3 },
+      if (innerW >= 150 && innerH >= 88) {
+        var xlCandidates = [];
+        if (brandRaw && !(opts && opts.hideBrandEyebrow)) {
+          xlCandidates.push({ raw: brandRaw, fontSize: 9.5, fontWeight: 800, colorType: 'eyebrow', minChars: 3 });
+        }
+        xlCandidates.push(
           { raw: skuRaw, fontSize: skuFs, fontWeight: 800, colorType: 'primary', minChars: 4 },
           { raw: qtyShareText, fontSize: metaFs, fontWeight: 700, colorType: 'value', minChars: 3 }
-        ];
+        );
         if (estValText) {
           xlCandidates.push({ raw: estValText, fontSize: metaFs, fontWeight: 600, colorType: 'muted', minChars: 3 });
         }
@@ -255,7 +258,224 @@
     return { tier: 'none', padX: padX, padY: padY, innerW: innerW, innerH: innerH, lines: [] };
   }
 
-  // Revision 18: Total Available Stock in Building Block bricks style (respects Brand + Store filters)
+  function normalizeStockBrandGroups(brandNodes) {
+    var list = Array.isArray(brandNodes) ? brandNodes : [];
+    var groups = [];
+    for (var bi = 0; bi < list.length; bi++) {
+      var bNode = list[bi];
+      if (!bNode || !(Number(bNode.value) > 0)) continue;
+      var rawChildren = Array.isArray(bNode.children) ? bNode.children : [];
+      var validChildren = [];
+      for (var ci = 0; ci < rawChildren.length; ci++) {
+        var ch = rawChildren[ci];
+        if (ch && Number(ch.value) > 0) validChildren.push(ch);
+      }
+      if (!validChildren.length) continue;
+      validChildren.sort(function (a, b) {
+        return b.value - a.value || (b.stockValue || 0) - (a.stockValue || 0) ||
+          String(a.name || '').localeCompare(String(b.name || ''), 'id');
+      });
+      groups.push({
+        name: bNode.name || 'LAINNYA',
+        value: Number(bNode.value) || 0,
+        stockValue: Number(bNode.stockValue) || 0,
+        sharePct: bNode.sharePct,
+        children: validChildren
+      });
+    }
+    groups.sort(function (a, b) {
+      return b.value - a.value || (b.stockValue || 0) - (a.stockValue || 0) ||
+        String(a.name || '').localeCompare(String(b.name || ''), 'id');
+    });
+    return groups;
+  }
+
+  function computeGroupedStockLayout(brandNodes, width, height, measureFn) {
+    var cfg = SPVDash.Config;
+    var bb = SPVDash.BrickBoard;
+    var measure = typeof measureFn === 'function' ? measureFn : bb.measureText;
+    var groups = normalizeStockBrandGroups(brandNodes);
+    if (!groups.length || width <= 0 || height <= 0) {
+      return { regions: [], brickRects: [] };
+    }
+
+    var outerRects = bb.computeSquarifiedLayout(groups, 0, 0, width, height, function (g) {
+      return g.value;
+    });
+
+    var regions = [];
+    var brickRects = [];
+
+    for (var ri = 0; ri < outerRects.length; ri++) {
+      var or = outerRects[ri];
+      if (!or || or.w <= 0 || or.h <= 0) continue;
+      var grp = or.item;
+      var w = or.w;
+      var h = or.h;
+      var rGap = (w >= 32 && h >= 32) ? 2.5 : ((w >= 12 && h >= 12) ? 1 : 0);
+      var rx = or.x + rGap;
+      var ry = or.y + rGap;
+      var rw = Math.max(1, w - rGap * 2);
+      var rh = Math.max(1, h - rGap * 2);
+
+      var headerH = 0;
+      var headerFs = 0;
+      if (rw >= 72 && rh >= 56) {
+        headerH = 22;
+        headerFs = 10.5;
+      } else if (rw >= 44 && rh >= 36) {
+        headerH = 16;
+        headerFs = 9;
+      }
+
+      var headerPadX = rw >= 90 ? 7 : 4;
+      var headerInnerW = Math.floor(rw - headerPadX * 2);
+      var headerText = '';
+
+      if (headerH > 0 && headerInnerW >= 18) {
+        var fullHeader = grp.name + ' \u00b7 ' + cfg.formatNum(grp.value) + ' u (' + cfg.formatPct(grp.sharePct || 0) + ')';
+        var medHeader = grp.name + ' \u00b7 ' + cfg.formatNum(grp.value) + ' u';
+        if (measure(fullHeader, headerFs, 800) <= headerInnerW) {
+          headerText = fullHeader;
+        } else if (measure(medHeader, headerFs, 800) <= headerInnerW) {
+          headerText = medHeader;
+        } else {
+          var truncName = bb.truncateTextToWidth(grp.name, headerFs, 800, headerInnerW, measure);
+          if (truncName && truncName.replace(/\.\.\.$/, '').length >= 2) {
+            headerText = truncName;
+          } else {
+            headerH = 0;
+            headerFs = 0;
+          }
+        }
+      } else {
+        headerH = 0;
+        headerFs = 0;
+      }
+
+      var innerPad = (rw >= 40 && rh >= 40) ? 2 : ((rw >= 16 && rh >= 16) ? 1 : 0);
+      var contentX = rx + innerPad;
+      var contentY = ry + (headerH > 0 ? headerH + 1 : innerPad);
+      var contentW = Math.max(1, rw - innerPad * 2);
+      var contentH = Math.max(1, rh - (headerH > 0 ? headerH + 1 + innerPad : innerPad * 2));
+
+      regions.push({
+        x: or.x,
+        y: or.y,
+        w: w,
+        h: h,
+        rx: rx,
+        ry: ry,
+        rw: rw,
+        rh: rh,
+        headerH: headerH,
+        headerFs: headerFs,
+        headerPadX: headerPadX,
+        headerInnerW: headerInnerW,
+        headerText: headerText,
+        contentX: contentX,
+        contentY: contentY,
+        contentW: contentW,
+        contentH: contentH,
+        brand: grp.name,
+        value: grp.value,
+        stockValue: grp.stockValue,
+        sharePct: grp.sharePct,
+        skuCount: grp.children.length
+      });
+
+      var childRects = bb.computeSquarifiedLayout(
+        grp.children,
+        contentX,
+        contentY,
+        contentW,
+        contentH,
+        function (c) { return c.value; }
+      );
+      for (var ci2 = 0; ci2 < childRects.length; ci2++) {
+        var cr = childRects[ci2];
+        if (!cr) continue;
+        cr.hasRegionHeader = headerH > 0;
+        cr.regionBrand = grp.name;
+        brickRects.push(cr);
+      }
+    }
+
+    return { regions: regions, brickRects: brickRects };
+  }
+
+  function buildBrandRegionGroup(reg, pal, isDark, focusStroke) {
+    var radius = Math.min(6, reg.rw / 4, reg.rh / 4);
+    var regionFill = isDark ? 'rgba(6, 14, 28, 0.88)' : 'rgba(226, 236, 248, 0.92)';
+    var regionStroke = isDark ? pal.bevel : pal.fill;
+    var strokeWidth = (reg.rw >= 24 && reg.rh >= 24) ? 1.2 : 0.8;
+
+    var children = [{
+      type: 'rect',
+      shape: { x: reg.rx, y: reg.ry, width: reg.rw, height: reg.rh, r: radius },
+      style: {
+        fill: regionFill,
+        stroke: regionStroke,
+        lineWidth: strokeWidth
+      },
+      emphasis: {
+        style: {
+          stroke: focusStroke,
+          lineWidth: 1.8
+        }
+      }
+    }];
+
+    if (reg.headerH > 0 && reg.headerText) {
+      children.push({
+        type: 'rect',
+        shape: {
+          x: reg.rx,
+          y: reg.ry,
+          width: reg.rw,
+          height: reg.headerH,
+          r: [radius, radius, 0, 0]
+        },
+        style: { fill: pal.shade }
+      });
+      children.push({
+        type: 'rect',
+        silent: true,
+        shape: {
+          x: reg.rx + 1,
+          y: reg.ry + reg.headerH - 1,
+          width: Math.max(1, reg.rw - 2),
+          height: 1
+        },
+        style: { fill: pal.bevel, opacity: 0.55 }
+      });
+      children.push({
+        type: 'text',
+        silent: true,
+        style: {
+          x: reg.rx + reg.headerPadX,
+          y: reg.ry + Math.round((reg.headerH - reg.headerFs) / 2),
+          text: reg.headerText,
+          fill: '#FFFFFF',
+          font: '800 ' + reg.headerFs + 'px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          align: 'left',
+          verticalAlign: 'top',
+          width: reg.headerInnerW,
+          overflow: 'truncate',
+          ellipsis: '...',
+          textShadowColor: 'rgba(0, 0, 0, 0.45)',
+          textShadowBlur: 2
+        }
+      });
+    }
+
+    return {
+      type: 'group',
+      children: children
+    };
+  }
+
+  // Revision 19: Total Available Stock grouped per Brand in Building Block bricks style (respects Brand + Store filters)
   function renderStockTreemap(data) {
     var cfg = SPVDash.Config;
     var bb = SPVDash.BrickBoard;
@@ -270,24 +490,18 @@
       totalChip.textContent = cfg.formatNum(data.totalStockUnits) + ' unit · ' + cfg.formatNum(data.distinctSku2Count) + ' SKU 2';
     }
 
+    var brandGroups = normalizeStockBrandGroups((data && data.treemapData) || []);
     var stockBricks = [];
-    var brandNodes = (data && data.treemapData) || [];
-    for (var bi = 0; bi < brandNodes.length; bi++) {
-      var chArr = brandNodes[bi].children || [];
+    for (var bi = 0; bi < brandGroups.length; bi++) {
+      var chArr = brandGroups[bi].children;
       for (var ci = 0; ci < chArr.length; ci++) {
-        var c = chArr[ci];
-        if (c && Number(c.value) > 0) {
-          stockBricks.push(c);
-        }
+        stockBricks.push(chArr[ci]);
       }
     }
-    stockBricks.sort(function (a, b) {
-      return b.value - a.value || (b.stockValue || 0) - (a.stockValue || 0) || String(a.name || '').localeCompare(String(b.name || ''), 'id');
-    });
 
     renderStockBrandLegend(stockBricks, isDark);
 
-    if (!stockBricks.length || data.totalStockUnits <= 0) {
+    if (!brandGroups.length || !stockBricks.length || data.totalStockUnits <= 0) {
       SPVDash.Exporter.disposeChart('chart-s3-treemap');
       if (shell) shell.hidden = true;
       if (dom) dom.hidden = true;
@@ -306,18 +520,16 @@
     lastStockBoardBox.h = domH;
 
     var cachedDimKey = '';
-    var cachedRects = [];
-    function getStockRectsForSize(W, H) {
+    var cachedLayout = { regions: [], brickRects: [] };
+    function getStockLayoutForSize(W, H) {
       var wSafe = Number.isFinite(W) && W > 0 ? W : domW;
       var hSafe = Number.isFinite(H) && H > 0 ? H : domH;
       var key = Math.round(wSafe) + 'x' + Math.round(hSafe);
       if (key !== cachedDimKey) {
         cachedDimKey = key;
-        cachedRects = bb.computeSquarifiedLayout(stockBricks, 0, 0, wSafe, hSafe, function (it) {
-          return it.value;
-        });
+        cachedLayout = computeGroupedStockLayout(brandGroups, wSafe, hSafe, bb.measureText);
       }
-      return cachedRects;
+      return cachedLayout;
     }
 
     var focusStroke = isDark ? '#F8FBFF' : '#0F172A';
@@ -332,38 +544,80 @@
         borderColor: th.tooltipBorder,
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
         formatter: function (p) {
-          var d = (p && p.data && p.data.brick) || null;
-          if (!d) return '';
-          var pal = getBrickBrandPalette(d.brand, isDark);
-          var swatch = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:' +
-            cfg.escapeHtml(pal.fill) + ';border:1px solid ' + cfg.escapeHtml(pal.bevel) + ';vertical-align:middle;"></span>';
-          var lines = [
-            '<strong>' + cfg.escapeHtml(d.name) + '</strong>',
-            swatch + 'Brand: <b>' + cfg.escapeHtml(d.brand) + '</b>' + (d.cat2 ? ' (' + cfg.escapeHtml(d.cat2) + ')' : ''),
-            'Available Stock: <b>' + cfg.formatNum(d.value || 0) + ' unit</b>'
+          var brickData = (p && p.data && p.data.brick) || null;
+          if (brickData) {
+            var pal = getBrickBrandPalette(brickData.brand, isDark);
+            var swatch = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:' +
+              cfg.escapeHtml(pal.fill) + ';border:1px solid ' + cfg.escapeHtml(pal.bevel) + ';vertical-align:middle;"></span>';
+            var lines = [
+              '<strong>' + cfg.escapeHtml(brickData.name) + '</strong>',
+              swatch + 'Brand: <b>' + cfg.escapeHtml(brickData.brand) + '</b>' + (brickData.cat2 ? ' (' + cfg.escapeHtml(brickData.cat2) + ')' : ''),
+              'Available Stock: <b>' + cfg.formatNum(brickData.value || 0) + ' unit</b>'
+            ];
+            if (brickData.sharePct != null) {
+              lines.push('Porsi Stock: <b>' + cfg.formatPct(brickData.sharePct) + '</b>');
+            }
+            if (brickData.stockValue > 0) {
+              lines.push('Est. Nilai: <b>' + cfg.formatIDR(brickData.stockValue) + '</b>');
+            }
+            return lines.join('<br/>');
+          }
+
+          var regData = (p && p.data && p.data.region) || null;
+          if (!regData) return '';
+          var regPal = getBrickBrandPalette(regData.name, isDark);
+          var regSwatch = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:' +
+            cfg.escapeHtml(regPal.fill) + ';border:1px solid ' + cfg.escapeHtml(regPal.bevel) + ';vertical-align:middle;"></span>';
+          var regLines = [
+            regSwatch + '<strong>Brand: ' + cfg.escapeHtml(regData.name) + '</strong>',
+            'Total Available Stock: <b>' + cfg.formatNum(regData.value || 0) + ' unit</b>'
           ];
-          if (d.sharePct != null) {
-            lines.push('Porsi Stock: <b>' + cfg.formatPct(d.sharePct) + '</b>');
+          if (regData.sharePct != null) {
+            regLines.push('Porsi Stock: <b>' + cfg.formatPct(regData.sharePct) + '</b>');
           }
-          if (d.stockValue > 0) {
-            lines.push('Est. Nilai: <b>' + cfg.formatIDR(d.stockValue) + '</b>');
+          regLines.push('Jumlah SKU 2: <b>' + cfg.formatNum(regData.children ? regData.children.length : 0) + '</b>');
+          if (regData.stockValue > 0) {
+            regLines.push('Est. Nilai: <b>' + cfg.formatIDR(regData.stockValue) + '</b>');
           }
-          return lines.join('<br/>');
+          return regLines.join('<br/>');
         }
       },
       xAxis: { type: 'value', min: 0, max: 1, show: false },
       yAxis: { type: 'value', min: 0, max: 1, show: false },
       grid: { left: 0, right: 0, top: 0, bottom: 0 },
       series: [{
-        name: 'Total Available Stock',
+        name: 'Brand Region',
         type: 'custom',
         coordinateSystem: 'cartesian2d',
+        z: 1,
         clip: false,
         renderItem: function (params, api) {
           var W = api.getWidth();
           var H = api.getHeight();
-          var rects = getStockRectsForSize(W, H);
-          var rect = rects[params.dataIndex];
+          var layout = getStockLayoutForSize(W, H);
+          var reg = layout.regions[params.dataIndex];
+          if (!reg || reg.rw <= 0 || reg.rh <= 0) return null;
+          var pal = getBrickBrandPalette(reg.brand, isDark);
+          return buildBrandRegionGroup(reg, pal, isDark, focusStroke);
+        },
+        data: brandGroups.map(function (g) {
+          return {
+            value: [0.5, 0.5],
+            name: g.name,
+            region: g
+          };
+        })
+      }, {
+        name: 'Total Available Stock',
+        type: 'custom',
+        coordinateSystem: 'cartesian2d',
+        z: 2,
+        clip: false,
+        renderItem: function (params, api) {
+          var W = api.getWidth();
+          var H = api.getHeight();
+          var layout = getStockLayoutForSize(W, H);
+          var rect = layout.brickRects[params.dataIndex];
           if (!rect || rect.w <= 0 || rect.h <= 0) return null;
 
           var b = rect.item;
@@ -371,7 +625,9 @@
           var gap = rect.w > 14 && rect.h > 14 ? 2 : (rect.w > 6 && rect.h > 6 ? 1 : 0);
           var bw = Math.max(1, rect.w - gap * 2);
           var bh = Math.max(1, rect.h - gap * 2);
-          var plan = computeStockBrickLabelPlan(b, bw, bh, bb.measureText);
+          var plan = computeStockBrickLabelPlan(b, bw, bh, bb.measureText, {
+            hideBrandEyebrow: Boolean(rect.hasRegionHeader)
+          });
           return bb.buildBrickGroup(rect, pal, plan, focusStroke, focusShadow);
         },
         data: stockBricks.map(function (b) {
@@ -1339,6 +1595,7 @@
     getBuildingBlockSort: function () { return { sortBy: state.bblockSortBy, sortDir: state.bblockSortDir }; },
     _sortBuildingBlockRows: sortBuildingBlockRows,
     _computeSquarifiedLayout: computeSquarifiedLayout,
+    _computeGroupedStockLayout: computeGroupedStockLayout,
     _computeBrickLabelPlan: computeBrickLabelPlan,
     _computeStockBrickLabelPlan: computeStockBrickLabelPlan
   };

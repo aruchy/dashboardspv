@@ -798,6 +798,7 @@
         deviceQty: deviceQty,
         overallAchPct: overallAchPct,
         overallTarget: overallTarget,
+        remainingTarget: overallTarget != null ? (overallTarget - totalNet) : null,
         estimasiAchPct: estimasiAchPct,
         estimasiMeta: estimasiMeta,
         targetedStoreCount: Object.keys(targetedStoreSet).length,

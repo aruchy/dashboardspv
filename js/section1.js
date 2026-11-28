@@ -153,6 +153,7 @@
     var cfg = SPVDash.Config;
     var motion = SPVDash.Motion;
 
+    var tier = cfg.getAchievementTier(kpis.overallAchPct);
     var targetEl = document.getElementById('kpi-target-val');
     var targetSubEl = document.getElementById('kpi-target-sub');
     if (kpis.overallTarget == null) {
@@ -171,12 +172,46 @@
         : 'Target toko terpilih') + mSuffix;
     }
 
+    var remRow = document.getElementById('kpi-target-rem-row');
+    var remBadge = document.getElementById('kpi-target-rem-badge');
+    var remVal = document.getElementById('kpi-target-rem-val');
+    if (remRow && remBadge && remVal) {
+      var rem = kpis.overallTarget != null
+        ? (kpis.remainingTarget != null ? kpis.remainingTarget : (kpis.overallTarget - kpis.totalNet))
+        : null;
+      if (rem == null) {
+        remRow.setAttribute('data-rem-state', 'none');
+        remBadge.hidden = true;
+        remBadge.setAttribute('data-ach-tier', 'none');
+        remVal.textContent = '-';
+        remVal.setAttribute('data-ach-tier', 'none');
+        remRow.title = 'Target tidak tersedia pada periode ini';
+      } else if (rem <= 0) {
+        var overage = Math.abs(rem);
+        remRow.setAttribute('data-rem-state', 'achieved');
+        remBadge.hidden = false;
+        remBadge.textContent = 'Tercapai';
+        remBadge.setAttribute('data-ach-tier', 'green');
+        remVal.textContent = overage > 0 ? ('+' + cfg.formatIDR(overage)) : cfg.formatIDR(0);
+        remVal.setAttribute('data-ach-tier', 'green');
+        remRow.title = overage > 0
+          ? ('Target tercapai, melebihi target sebesar ' + cfg.formatIDR(overage))
+          : 'Target bulan berjalan tepat tercapai (sisa Rp 0)';
+      } else {
+        remRow.setAttribute('data-rem-state', 'remaining');
+        remBadge.hidden = true;
+        remBadge.setAttribute('data-ach-tier', 'none');
+        remVal.textContent = cfg.formatIDR(rem);
+        remVal.setAttribute('data-ach-tier', tier);
+        remRow.title = 'Sisa target yang perlu dicapai pada periode terpilih: ' + cfg.formatIDR(rem);
+      }
+    }
+
     motion.animateNumber(document.getElementById('kpi-total-net'), kpis.totalNet, {
       formatter: cfg.formatIDR
     });
 
     // 10-segment progress bar on Actual panel (Poin 2)
-    var tier = cfg.getAchievementTier(kpis.overallAchPct);
     var segBar = document.getElementById('kpi-actual-progress-bar');
     var segText = document.getElementById('kpi-actual-progress-text');
     if (segBar) {

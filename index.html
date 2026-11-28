@@ -2005,6 +2005,72 @@ a {
   border-color: rgba(5, 150, 105, 0.28);
 }
 
+.kpi-rem-row {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-rem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-rem-label {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.kpi-rem-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.kpi-rem-badge[hidden] {
+  display: none;
+}
+
+.kpi-rem-badge[data-ach-tier="green"] {
+  color: #34D399;
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.30);
+}
+
+[data-theme="light"] .kpi-rem-badge[data-ach-tier="green"] {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.10);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+.kpi-rem-val {
+  font-size: 0.94rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--text-secondary);
+}
+
+.kpi-rem-val[data-ach-tier="red"] { color: #FF8FA3; }
+.kpi-rem-val[data-ach-tier="yellow"] { color: #FCD34D; }
+.kpi-rem-val[data-ach-tier="green"] { color: #34D399; }
+.kpi-rem-val[data-ach-tier="none"] { color: var(--text-muted); }
+
+[data-theme="light"] .kpi-rem-val[data-ach-tier="red"] { color: #B91C1C; }
+[data-theme="light"] .kpi-rem-val[data-ach-tier="yellow"] { color: #92400E; }
+[data-theme="light"] .kpi-rem-val[data-ach-tier="green"] { color: #047857; }
+[data-theme="light"] .kpi-rem-val[data-ach-tier="none"] { color: var(--text-muted); }
+
 .brand-sales-layout {
   display: flex;
   align-items: stretch;
@@ -4563,6 +4629,13 @@ a {
                 </div>
                 <div id="kpi-target-val" class="kpi-value kpi-value--hero tabular-nums">-</div>
                 <span id="kpi-target-sub" class="kpi-sub tabular-nums">Target periode</span>
+                <div id="kpi-target-rem-row" class="kpi-rem-row" data-rem-state="none">
+                  <div class="kpi-rem-head">
+                    <span id="kpi-target-rem-label" class="kpi-rem-label">Sisa Target Bulan Berjalan</span>
+                    <span id="kpi-target-rem-badge" class="kpi-rem-badge" data-ach-tier="none" hidden>Tercapai</span>
+                  </div>
+                  <span id="kpi-target-rem-val" class="kpi-rem-val tabular-nums" data-ach-tier="none">-</span>
+                </div>
               </div>
               <div class="kpi-card kpi-card--hero kpi-card--featured">
                 <div class="kpi-head">
@@ -5126,13 +5199,13 @@ a {
               <div class="chart-card-head">
                 <div>
                   <h3 class="chart-title">Total Available Stock</h3>
-                  <p class="chart-subtitle">Komposisi unit tersedia per SKU 2 lintas brand (ukuran blok sebanding dengan Available Quantity)</p>
+                  <p class="chart-subtitle">Komposisi unit tersedia per SKU 2 dikelompokkan per brand (ukuran area brand &amp; blok sebanding dengan Available Quantity)</p>
                 </div>
                 <span id="s3-treemap-chip" class="pill-chip pill-chip--amber tabular-nums">-</span>
               </div>
               <div id="s3-stock-legend" class="s3-bb-legend" aria-label="Legenda warna brand stock" hidden></div>
               <div id="s3-stock-board-shell" class="s3-bb-board-shell">
-                <div id="chart-s3-treemap" class="chart-box chart-box--treemap" data-chart-id="chart-s3-treemap" role="img" aria-label="Papan Total Available Stock per SKU 2 lintas brand"></div>
+                <div id="chart-s3-treemap" class="chart-box chart-box--treemap" data-chart-id="chart-s3-treemap" role="img" aria-label="Papan Total Available Stock per SKU 2 dikelompokkan per brand"></div>
               </div>
               <div id="empty-s3-treemap" class="empty-state" hidden>
                 <p class="empty-state-title">Stock tidak ditemukan</p>
@@ -5391,7 +5464,7 @@ a {
           </section>
 
           <!-- ================================================================
-               SECTION 4: FRONTLINER (PERFORMA SALESMAN PER SKU 2)
+               SECTION 4: FRONTLINER (ACHIEVEMENT BY SALESMAN & SALES PERTYPE)
                ================================================================ -->
           <section id="section-salesman" class="dash-section reveal-section" data-export-section aria-labelledby="s4-heading" hidden>
             <div class="export-banner">
@@ -5403,7 +5476,7 @@ a {
               <div class="section-heading-group">
                 <span class="section-kicker">SECTION 4</span>
                 <h2 id="s4-heading" class="section-title">Frontliner</h2>
-                <p id="s4-summary-meta" class="section-desc tabular-nums">Performa Salesman per SKU 2 (Tahun, Bulan, dan Toko mengikuti Filter Global). Klik header kolom untuk urutkan naik/turun.</p>
+                <p id="s4-summary-meta" class="section-desc tabular-nums">Achievement by Salesman &amp; Sales Pertype (Tahun, Bulan, dan Toko mengikuti Filter Global). Klik header kolom untuk urutkan naik/turun.</p>
               </div>
               <div class="section-controls-wrap no-export">
                 <div class="section-mobile-bar">
@@ -5432,10 +5505,59 @@ a {
               </div>
             </header>
 
-            <div class="chart-card">
+            <!-- Achievement by Salesman (Poin 8) -->
+            <article class="chart-card">
               <div class="chart-card-head">
                 <div>
-                  <h3 class="chart-title">Performa Salesman per SKU 2</h3>
+                  <h3 class="chart-title">Achievement by Salesman</h3>
+                  <p class="chart-subtitle">Target = Total Target toko dibagi jumlah salesman aktif pada bulan tersebut (mengikuti Filter Global; klik tier untuk filter)</p>
+                </div>
+                <div id="s4-ach-summary-pills" role="group" aria-label="Filter tier achievement" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+              </div>
+              <div id="s4-ach-table-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                <table id="s4-ach-table" class="data-table">
+                  <thead>
+                    <tr>
+                      <th data-s4-ach-sort="rank" aria-sort="ascending">
+                        <button type="button" class="th-sort-btn is-sorted" data-dir="asc"><span>Ranking</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-ach-sort="storeName" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Store Name</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th data-s4-ach-sort="salesman" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Nama Salesman</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-ach-sort="target" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Target</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-ach-sort="actual" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Actual (Net Total)</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                      <th class="num" data-s4-ach-sort="achPct" aria-sort="none">
+                        <button type="button" class="th-sort-btn"><span>Achievement</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody id="s4-ach-tbody"></tbody>
+                </table>
+              </div>
+
+              <div id="s4-ach-empty" class="empty-state" hidden>
+                <p class="empty-state-title">Data Achievement Salesman tidak tersedia</p>
+                <p class="empty-state-desc">Tidak ada transaksi salesman yang cocok pada periode dan toko terpilih.</p>
+              </div>
+
+              <div class="table-foot-meta">
+                <span id="s4-ach-row-status" class="tabular-nums">-</span>
+                <span id="s4-ach-note" class="tabular-nums">-</span>
+              </div>
+            </article>
+
+            <!-- Sales Pertype -->
+            <div class="chart-card" style="margin-top:16px;">
+              <div class="chart-card-head">
+                <div>
+                  <h3 class="chart-title">Sales Pertype</h3>
                   <p class="chart-subtitle">Kontribusi % dihitung terhadap total Net pada tabel terfilter saat ini</p>
                 </div>
                 <span id="s4-search-count" class="pill-chip tabular-nums" hidden>-</span>
@@ -5491,54 +5613,6 @@ a {
                 <span id="s4-store-scope">Cakupan toko: All Stores</span>
               </div>
             </div>
-
-            <!-- Achievement by Salesman (Poin 8) -->
-            <article class="chart-card" style="margin-top:16px;">
-              <div class="chart-card-head">
-                <div>
-                  <h3 class="chart-title">Achievement by Salesman</h3>
-                  <p class="chart-subtitle">Target = Total Target toko dibagi jumlah salesman aktif pada bulan tersebut (mengikuti Filter Global; klik tier untuk filter)</p>
-                </div>
-                <div id="s4-ach-summary-pills" role="group" aria-label="Filter tier achievement" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-              </div>
-              <div id="s4-ach-table-wrap" class="data-table-wrap data-table-wrap--scroll10">
-                <table id="s4-ach-table" class="data-table">
-                  <thead>
-                    <tr>
-                      <th data-s4-ach-sort="rank" aria-sort="ascending">
-                        <button type="button" class="th-sort-btn is-sorted" data-dir="asc"><span>Ranking</span><span class="th-sort-icon" aria-hidden="true"></span></button>
-                      </th>
-                      <th data-s4-ach-sort="storeName" aria-sort="none">
-                        <button type="button" class="th-sort-btn"><span>Store Name</span><span class="th-sort-icon" aria-hidden="true"></span></button>
-                      </th>
-                      <th data-s4-ach-sort="salesman" aria-sort="none">
-                        <button type="button" class="th-sort-btn"><span>Nama Salesman</span><span class="th-sort-icon" aria-hidden="true"></span></button>
-                      </th>
-                      <th class="num" data-s4-ach-sort="target" aria-sort="none">
-                        <button type="button" class="th-sort-btn"><span>Target</span><span class="th-sort-icon" aria-hidden="true"></span></button>
-                      </th>
-                      <th class="num" data-s4-ach-sort="actual" aria-sort="none">
-                        <button type="button" class="th-sort-btn"><span>Actual (Net Total)</span><span class="th-sort-icon" aria-hidden="true"></span></button>
-                      </th>
-                      <th class="num" data-s4-ach-sort="achPct" aria-sort="none">
-                        <button type="button" class="th-sort-btn"><span>Achievement</span><span class="th-sort-icon" aria-hidden="true"></span></button>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody id="s4-ach-tbody"></tbody>
-                </table>
-              </div>
-
-              <div id="s4-ach-empty" class="empty-state" hidden>
-                <p class="empty-state-title">Data Achievement Salesman tidak tersedia</p>
-                <p class="empty-state-desc">Tidak ada transaksi salesman yang cocok pada periode dan toko terpilih.</p>
-              </div>
-
-              <div class="table-foot-meta">
-                <span id="s4-ach-row-status" class="tabular-nums">-</span>
-                <span id="s4-ach-note" class="tabular-nums">-</span>
-              </div>
-            </article>
 
             <div class="export-footer">
               <span class="export-footer-updated">-</span>
