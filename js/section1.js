@@ -621,33 +621,64 @@
     }, true);
   }
 
-  function renderMonthlyTrendTable(monthlyTrend, hasData) {
+  function formatMonthlySummaryPeriod(monthlyTrend) {
+    var count = monthlyTrend.length;
+    if (count === 1) {
+      var only = monthlyTrend[0];
+      return '1 bulan (' + (only.fullLabel || only.label || '-') + ')';
+    }
+    var isContiguous = true;
+    for (var i = 1; i < count; i++) {
+      var prevIdx = monthlyTrend[i - 1].year * 12 + monthlyTrend[i - 1].month;
+      var curIdx = monthlyTrend[i].year * 12 + monthlyTrend[i].month;
+      if (curIdx !== prevIdx + 1) {
+        isContiguous = false;
+        break;
+      }
+    }
+    var first = monthlyTrend[0];
+    var last = monthlyTrend[count - 1];
+    if (isContiguous) {
+      if (first.year === last.year) {
+        return count + ' bulan (' + first.label + ' - ' + last.label + ' ' + last.year + ')';
+      }
+      return count + ' bulan (' + first.label + ' ' + first.year + ' - ' + last.label + ' ' + last.year + ')';
+    }
+    if (count <= 3) {
+      return count + ' bulan (' + monthlyTrend.map(function (r) { return r.label; }).join(', ') + ' ' + last.year + ')';
+    }
+    return count + ' bulan (' + first.label + ' s/d ' + last.label + ' ' + last.year + ')';
+  }
+
+  function renderMonthlyTrendSummary(monthlyTrend, hasData) {
     var cfg = SPVDash.Config;
-    var wrap = document.getElementById('s1-monthly-table-wrap');
-    var tbody = document.getElementById('s1-monthly-tbody');
-    var tfoot = document.getElementById('s1-monthly-tfoot');
-    if (!wrap || !tbody || !tfoot) return;
+    var wrap = document.getElementById('s1-monthly-summary');
+    var totalCtxEl = document.getElementById('s1-monthly-total-ctx');
+    var totalNetEl = document.getElementById('s1-monthly-total-net');
+    var totalMomEl = document.getElementById('s1-monthly-total-mom');
+    var avgCtxEl = document.getElementById('s1-monthly-avg-ctx');
+    var avgNetEl = document.getElementById('s1-monthly-avg-net');
+    var avgMomEl = document.getElementById('s1-monthly-avg-mom');
+    if (!wrap || !totalNetEl || !avgNetEl || !avgMomEl) return;
 
     if (!hasData || !monthlyTrend || !monthlyTrend.length) {
       wrap.hidden = true;
-      tbody.innerHTML = '';
-      tfoot.innerHTML = '';
-      return;
-    }
-
-    function formatMomCell(val) {
-      if (val == null || !Number.isFinite(val)) {
-        return '<td class="num tabular-nums monthly-mom--na">\u2014</td>';
+      if (totalCtxEl) totalCtxEl.textContent = '-';
+      totalNetEl.textContent = '-';
+      if (totalMomEl) {
+        totalMomEl.textContent = '\u2014';
+        totalMomEl.className = 'monthly-summary-mom tabular-nums monthly-mom--na';
       }
-      var cls = val >= 0 ? 'monthly-mom--pos' : 'monthly-mom--neg';
-      return '<td class="num tabular-nums ' + cls + '">' + cfg.escapeHtml(cfg.formatSignedPct(val)) + '</td>';
+      if (avgCtxEl) avgCtxEl.textContent = '-';
+      avgNetEl.textContent = '-';
+      avgMomEl.textContent = '\u2014';
+      avgMomEl.className = 'monthly-summary-mom tabular-nums monthly-mom--na';
+      return;
     }
 
     var totalNet = 0;
     var momSum = 0;
     var momCount = 0;
-    var bodyRows = [];
-
     for (var i = 0; i < monthlyTrend.length; i++) {
       var r = monthlyTrend[i];
       totalNet += r.net;
@@ -655,30 +686,41 @@
         momSum += r.momPct;
         momCount += 1;
       }
-      bodyRows.push(
-        '<tr>' +
-        '<td>' + cfg.escapeHtml(r.fullLabel || r.label || '-') + '</td>' +
-        '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(r.net)) + '</td>' +
-        formatMomCell(r.momPct) +
-        '</tr>'
-      );
     }
 
-    var avgNet = totalNet / monthlyTrend.length;
+    var monthCount = monthlyTrend.length;
+    var avgNet = totalNet / monthCount;
     var avgMom = momCount > 0 ? momSum / momCount : null;
 
-    tbody.innerHTML = bodyRows.join('');
-    tfoot.innerHTML =
-      '<tr class="monthly-row-total">' +
-      '<th scope="row">Total</th>' +
-      '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(totalNet)) + '</td>' +
-      '<td class="num tabular-nums monthly-mom--na">\u2014</td>' +
-      '</tr>' +
-      '<tr class="monthly-row-avg">' +
-      '<th scope="row">Rata-rata</th>' +
-      '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(avgNet)) + '</td>' +
-      formatMomCell(avgMom) +
-      '</tr>';
+    if (totalCtxEl) {
+      totalCtxEl.textContent = formatMonthlySummaryPeriod(monthlyTrend);
+    }
+    totalNetEl.textContent = cfg.formatIDR(totalNet);
+    if (totalMomEl) {
+      totalMomEl.textContent = '\u2014';
+      totalMomEl.className = 'monthly-summary-mom tabular-nums monthly-mom--na';
+    }
+
+    if (avgCtxEl) {
+      if (momCount === 0) {
+        avgCtxEl.textContent = 'Per bulan (' + monthCount + ' bulan, tanpa pembanding MoM)';
+      } else if (momCount < monthCount) {
+        avgCtxEl.textContent = 'Per bulan (' + monthCount + ' bulan, MoM ' + momCount + ' bulan)';
+      } else {
+        avgCtxEl.textContent = 'Per bulan (' + monthCount + ' bulan)';
+      }
+    }
+    avgNetEl.textContent = cfg.formatIDR(avgNet);
+
+    if (avgMom == null || !Number.isFinite(avgMom)) {
+      avgMomEl.textContent = '\u2014';
+      avgMomEl.className = 'monthly-summary-mom tabular-nums monthly-mom--na';
+    } else {
+      var cls = avgMom >= 0 ? 'monthly-mom--pos' : 'monthly-mom--neg';
+      avgMomEl.textContent = cfg.formatSignedPct(avgMom);
+      avgMomEl.className = 'monthly-summary-mom tabular-nums ' + cls;
+    }
+
     wrap.hidden = false;
   }
 
@@ -695,7 +737,7 @@
       dom.hidden = true;
       emptyEl.hidden = false;
       if (badgeEl) badgeEl.hidden = true;
-      renderMonthlyTrendTable(null, false);
+      renderMonthlyTrendSummary(null, false);
       return;
     }
 
@@ -717,13 +759,13 @@
       SPVDash.Exporter.disposeChart('chart-s1-monthly');
       dom.hidden = true;
       emptyEl.hidden = false;
-      renderMonthlyTrendTable(null, false);
+      renderMonthlyTrendSummary(null, false);
       return;
     }
 
     dom.hidden = false;
     emptyEl.hidden = true;
-    renderMonthlyTrendTable(monthlyTrend, true);
+    renderMonthlyTrendSummary(monthlyTrend, true);
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-monthly');
 
     var nets = monthlyTrend.map(function (r) { return r.net; });

@@ -1631,7 +1631,7 @@ a {
 .is-exporting .spotlight-card,
 .is-exporting .dow-summary-card,
 .is-exporting .brand-legend-table-wrap,
-.is-exporting .monthly-summary-wrap,
+.is-exporting .monthly-summary-card,
 .is-exporting .weekly-narrative-card,
 .is-exporting .s1-cat-tablist {
   background: var(--solid-card) !important;
@@ -1651,7 +1651,8 @@ a {
 }
 
 .is-exporting .kpi-card--featured,
-.is-exporting .dow-summary-card--overall {
+.is-exporting .dow-summary-card--overall,
+.is-exporting .monthly-summary-card--total {
   background: var(--solid-card) !important;
   border-color: var(--primary-border) !important;
 }
@@ -2255,102 +2256,136 @@ a {
   display: none !important;
 }
 
-.monthly-summary-wrap {
+.monthly-summary-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   margin-top: 12px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--glass-input);
 }
 
-.monthly-summary-table {
-  width: 100%;
-  min-width: 340px;
-  border-collapse: collapse;
-  font-size: 0.79rem;
+.monthly-summary-row[hidden] {
+  display: none !important;
 }
 
-.monthly-summary-table th {
-  text-align: left;
-  padding: 7px 12px;
-  font-size: 0.71rem;
-  font-weight: 700;
-  color: var(--text-muted);
-  background-color: var(--table-head-bg);
-  border-bottom: 1px solid var(--border-strong);
-  white-space: nowrap;
-}
-
-.monthly-summary-table th.num,
-.monthly-summary-table td.num {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.monthly-summary-table tbody td {
-  padding: 6px 12px;
-  color: var(--text-primary);
-  border-bottom: 1px solid var(--border-subtle);
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-.monthly-summary-table tbody tr:hover td {
+.monthly-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--glass-card-bg);
   background-color: var(--glass-card);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--card-drop-shadow), var(--inner-specular);
+  min-width: 0;
 }
 
-.monthly-summary-table tbody tr:last-child td {
-  border-bottom: 1px solid var(--border-strong);
+.monthly-summary-card--total {
+  border-color: var(--primary-border);
+  border-top-color: var(--border-top-highlight);
+  background: linear-gradient(145deg, var(--primary-container), rgba(59, 130, 246, 0.06));
 }
 
-.monthly-summary-table tfoot th,
-.monthly-summary-table tfoot td {
-  padding: 7px 12px;
-  font-size: 0.79rem;
+.monthly-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.monthly-summary-label {
+  font-size: 0.8rem;
   font-weight: 700;
+  color: var(--text-primary);
+}
+
+.monthly-summary-ctx {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.monthly-summary-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.monthly-summary-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.monthly-summary-metric--mom {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.monthly-summary-sublabel {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.monthly-summary-val {
+  font-size: clamp(0.98rem, 1.15vw, 1.16rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
-.monthly-summary-table tfoot th {
-  text-align: left;
-  background-color: transparent;
-}
-
-.monthly-summary-table tfoot tr.monthly-row-total th,
-.monthly-summary-table tfoot tr.monthly-row-total td {
-  background-color: var(--primary-container);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.monthly-summary-table tfoot tr.monthly-row-avg th,
-.monthly-summary-table tfoot tr.monthly-row-avg td {
-  background-color: var(--glass-card-hover);
-  border-bottom: 0;
+.monthly-summary-mom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.86rem;
+  font-weight: 800;
+  line-height: 1.25;
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .monthly-mom--pos {
   color: var(--success);
-  font-weight: 700;
+  background-color: var(--success-bg);
+  border-color: rgba(52, 211, 153, 0.30);
 }
 
 .monthly-mom--neg {
   color: var(--danger);
-  font-weight: 700;
+  background-color: var(--danger-bg);
+  border-color: rgba(251, 113, 133, 0.30);
 }
 
 .monthly-mom--na {
   color: var(--text-muted);
+  background-color: transparent;
+  border-color: transparent;
+  padding-left: 0;
+  padding-right: 0;
   font-weight: 600;
 }
 
 [data-theme="light"] .monthly-mom--pos {
-  color: #0F766E;
+  color: #047857;
+  background-color: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.30);
 }
 
 [data-theme="light"] .monthly-mom--neg {
   color: #BE123C;
+  background-color: rgba(225, 29, 72, 0.12);
+  border-color: rgba(225, 29, 72, 0.28);
 }
 
 .charts-grid-s1 {
@@ -3779,6 +3814,7 @@ a {
   .kpi-grid--s1-hero,
   .kpi-grid--s1-secondary,
   .spotlight-row,
+  .monthly-summary-row,
   .dow-summary-row {
     grid-template-columns: 1fr;
   }
@@ -4543,18 +4579,39 @@ a {
                     <p class="empty-state-title">Belum ada data tren bulanan</p>
                     <p class="empty-state-desc">Tidak terdapat transaksi pada bulan terpilih.</p>
                   </div>
-                  <div id="s1-monthly-table-wrap" class="monthly-summary-wrap" hidden>
-                    <table class="monthly-summary-table" aria-label="Ringkasan Total dan Rata-rata Sales Bulanan">
-                      <thead>
-                        <tr>
-                          <th scope="col">Bulan</th>
-                          <th scope="col" class="num">Total Net</th>
-                          <th scope="col" class="num">MoM Growth %</th>
-                        </tr>
-                      </thead>
-                      <tbody id="s1-monthly-tbody"></tbody>
-                      <tfoot id="s1-monthly-tfoot"></tfoot>
-                    </table>
+                  <div id="s1-monthly-summary" class="monthly-summary-row" role="region" aria-label="Ringkasan Total dan Rata-rata Sales Bulanan" hidden>
+                    <div class="monthly-summary-card monthly-summary-card--total">
+                      <div class="monthly-summary-head">
+                        <span class="monthly-summary-label">Total</span>
+                        <span id="s1-monthly-total-ctx" class="monthly-summary-ctx">-</span>
+                      </div>
+                      <div class="monthly-summary-body">
+                        <div class="monthly-summary-metric">
+                          <span class="monthly-summary-sublabel">Total Net</span>
+                          <span id="s1-monthly-total-net" class="monthly-summary-val tabular-nums">-</span>
+                        </div>
+                        <div class="monthly-summary-metric monthly-summary-metric--mom">
+                          <span class="monthly-summary-sublabel">MoM Growth %</span>
+                          <span id="s1-monthly-total-mom" class="monthly-summary-mom tabular-nums monthly-mom--na">&#8212;</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="monthly-summary-card monthly-summary-card--avg">
+                      <div class="monthly-summary-head">
+                        <span class="monthly-summary-label">Rata-rata</span>
+                        <span id="s1-monthly-avg-ctx" class="monthly-summary-ctx">-</span>
+                      </div>
+                      <div class="monthly-summary-body">
+                        <div class="monthly-summary-metric">
+                          <span class="monthly-summary-sublabel">Rata-rata Net / bulan</span>
+                          <span id="s1-monthly-avg-net" class="monthly-summary-val tabular-nums">-</span>
+                        </div>
+                        <div class="monthly-summary-metric monthly-summary-metric--mom">
+                          <span class="monthly-summary-sublabel">Rata-rata MoM %</span>
+                          <span id="s1-monthly-avg-mom" class="monthly-summary-mom tabular-nums monthly-mom--na">&#8212;</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </article>
 
