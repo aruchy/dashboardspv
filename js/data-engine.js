@@ -1537,14 +1537,16 @@
       }
     }
 
-    // 5. Per-brand candidate sorting, stock capping, and top-5 forecast combination selection (no early-stop)
+    // 5. Per-brand candidate sorting, stock capping, top-5 selection & proportional deficit scaling
     var TOP_N_PER_BRAND = 5;
+    var TOLERANCE_PCT_OF_TARGET = 0.05;
     var salesCandidates = Object.values(sales3mMap);
     var brandSummaries = [];
     var allBricks = [];
     var totalDeficit = 0;
     var totalContrib = 0;
     var cappedBlockCount = 0;
+    var scaledBrandCount = 0;
 
     for (var di = 0; di < deficitBrands.length; di++) {
       var db = deficitBrands[di];
@@ -1560,10 +1562,11 @@
         if (!Number.isFinite(avgNet3m) || avgNet3m <= 0) continue;
 
         var avgQty3m = sc.sumQty / priorDivisor;
+        var avgUnitPrice = avgQty3m > 0 ? (avgNet3m / avgQty3m) : 0;
         var isStockCapped = avgQty3m > 0 && availStock < avgQty3m;
-        var effectiveQty = isStockCapped ? availStock : avgQty3m;
-        var contrib = isStockCapped ? avgNet3m * (availStock / avgQty3m) : avgNet3m;
-        if (!Number.isFinite(contrib) || contrib <= 0) continue;
+        var baseQty = isStockCapped ? availStock : avgQty3m;
+        var baseContrib = isStockCapped ? avgNet3m * (availStock / avgQty3m) : avgNet3m;
+        if (!Number.isFinite(baseContrib) || baseContrib <= 0) continue;
 
         brandCands.push({
           brand: db.brand,
@@ -1572,13 +1575,13 @@
           cat2: cat2ByKey[sc.key] || '',
           avgNet3m: avgNet3m,
           avgQty3m: avgQty3m,
+          avgUnitPrice: avgUnitPrice,
           stock: availStock,
-          effectiveQty: effectiveQty,
           isStockCapped: isStockCapped,
-          contrib: contrib,
-          deficitForBrand: db.deficit,
-          shareOfBrandDeficitPct: db.deficit > 0 ? (contrib / db.deficit) * 100 : 0,
-          shareOfBoardPct: 0
+          baseQty: baseQty,
+          baseContrib: baseContrib,
+          forecastQty: baseQty,
+          contrib: baseContrib
         });
       }
 
@@ -1587,20 +1590,162 @@
       });
 
       var pickLimit = Math.min(brandCands.length, TOP_N_PER_BRAND);
+      var picked = brandCands.slice(0, pickLimit);
+      var baseSumS = 0;
+      for (var sbi = 0; sbi < picked.length; sbi++) {
+        baseSumS += picked[sbi].baseContrib;
+      }
+
+      var deficitG = db.deficit;
+      var targetT = db.target;
+      var tolVal = TOLERANCE_PCT_OF_TARGET * targetT;
+      var minAllowed = deficitG - tolVal;
+      var maxAllowed = deficitG + tolVal;
+      var isScaled = picked.length > 0 && baseSumS > deficitG;
+      var scaleFactor = isScaled ? (deficitG / baseSumS) : 1;
+
+      if (isScaled) {
+        scaledBrandCount++;
+        var totalFinal = 0;
+        for (var si2 = 0; si2 < picked.length; si2++) {
+          var candItem = picked[si2];
+          if (candItem.avgUnitPrice > 0) {
+            var rawScaledQty = candItem.baseQty * scaleFactor;
+            var roundedQty = Math.min(candItem.stock, Math.max(0, Math.round(rawScaledQty)));
+            candItem.forecastQty = roundedQty;
+            candItem.contrib = roundedQty * candItem.avgUnitPrice;
+          } else {
+            candItem.forecastQty = 0;
+            candItem.contrib = candItem.baseContrib * scaleFactor;
+          }
+          totalFinal += candItem.contrib;
+        }
+
+        // Identify largest candidate type by base contribution (with valid unit price)
+        var primaryIdx = -1;
+        for (var pri = 0; pri < picked.length; pri++) {
+          if (picked[pri].avgUnitPrice <= 0) continue;
+          if (primaryIdx === -1 ||
+            picked[pri].baseContrib > picked[primaryIdx].baseContrib ||
+            (picked[pri].baseContrib === picked[primaryIdx].baseContrib && picked[pri].avgNet3m > picked[primaryIdx].avgNet3m)) {
+            primaryIdx = pri;
+          }
+        }
+
+        // Step A: Adjust largest type +/-1 unit first until inside [G - 5%*T, G + 5%*T]
+        if (primaryIdx !== -1 && (totalFinal < minAllowed || totalFinal > maxAllowed)) {
+          var guardA = 0;
+          while ((totalFinal < minAllowed || totalFinal > maxAllowed) && guardA < 100) {
+            guardA++;
+            var deltaA = totalFinal < minAllowed ? 1 : -1;
+            var primaryItem = picked[primaryIdx];
+            var nextPrimaryQty = primaryItem.forecastQty + deltaA;
+            if (nextPrimaryQty < 0 || nextPrimaryQty > primaryItem.stock) break;
+            var nextPrimaryTotal = totalFinal + deltaA * primaryItem.avgUnitPrice;
+            if (Math.abs(nextPrimaryTotal - deficitG) < Math.abs(totalFinal - deficitG)) {
+              primaryItem.forecastQty = nextPrimaryQty;
+              primaryItem.contrib = nextPrimaryQty * primaryItem.avgUnitPrice;
+              totalFinal = nextPrimaryTotal;
+            } else {
+              break;
+            }
+          }
+        }
+
+        // Step B: Fallback across picked types if largest type alone could not enter range
+        if (totalFinal < minAllowed || totalFinal > maxAllowed) {
+          var guardB = 0;
+          while ((totalFinal < minAllowed || totalFinal > maxAllowed) && guardB < 100) {
+            guardB++;
+            var deltaB = totalFinal < minAllowed ? 1 : -1;
+            var bestIdx = -1;
+            var bestDist = Math.abs(totalFinal - deficitG);
+            var bestInRange = false;
+            for (var adjIdx = 0; adjIdx < picked.length; adjIdx++) {
+              var adjCand = picked[adjIdx];
+              if (adjCand.avgUnitPrice <= 0) continue;
+              var nextAdjQty = adjCand.forecastQty + deltaB;
+              if (nextAdjQty < 0 || nextAdjQty > adjCand.stock) continue;
+              var nextAdjTotal = totalFinal + deltaB * adjCand.avgUnitPrice;
+              var nextDist = Math.abs(nextAdjTotal - deficitG);
+              var inRange = nextAdjTotal >= minAllowed && nextAdjTotal <= maxAllowed;
+              if ((inRange && !bestInRange) || (inRange === bestInRange && nextDist < bestDist)) {
+                bestInRange = inRange;
+                bestDist = nextDist;
+                bestIdx = adjIdx;
+              }
+            }
+            if (bestIdx === -1) break;
+            picked[bestIdx].forecastQty += deltaB;
+            picked[bestIdx].contrib = picked[bestIdx].forecastQty * picked[bestIdx].avgUnitPrice;
+            totalFinal = 0;
+            for (var sumIdx = 0; sumIdx < picked.length; sumIdx++) {
+              totalFinal += picked[sumIdx].contrib;
+            }
+          }
+        }
+
+        // Step C: Guard against all-zero blocks when a single 1-unit pick fits tolerance better than 0
+        if (totalFinal <= 0 && picked.length > 0) {
+          var bestZeroIdx = -1;
+          var bestZeroDist = deficitG;
+          for (var zi = 0; zi < picked.length; zi++) {
+            var zCand = picked[zi];
+            if (zCand.stock < 1 || zCand.avgUnitPrice <= 0) continue;
+            if (zCand.avgUnitPrice > maxAllowed) continue;
+            var zDist = Math.abs(zCand.avgUnitPrice - deficitG);
+            if (zDist < bestZeroDist) {
+              bestZeroDist = zDist;
+              bestZeroIdx = zi;
+            }
+          }
+          if (bestZeroIdx !== -1) {
+            picked[bestZeroIdx].forecastQty = 1;
+            picked[bestZeroIdx].contrib = picked[bestZeroIdx].avgUnitPrice;
+          }
+        }
+      }
+
       var cumContrib = 0;
       var pickedCount = 0;
       var brandCappedCount = 0;
-      for (var pi = 0; pi < pickLimit; pi++) {
-        var item = brandCands[pi];
+      for (var pi = 0; pi < picked.length; pi++) {
+        var item = picked[pi];
+        if (!Number.isFinite(item.contrib) || item.contrib <= 0) continue;
         cumContrib += item.contrib;
         pickedCount++;
         if (item.isStockCapped) {
           brandCappedCount++;
           cappedBlockCount++;
         }
-        allBricks.push(item);
+        allBricks.push({
+          brand: item.brand,
+          sku2Id: item.sku2Id,
+          sku2: item.sku2,
+          cat2: item.cat2,
+          avgNet3m: item.avgNet3m,
+          avgQty3m: item.avgQty3m,
+          avgUnitPrice: item.avgUnitPrice,
+          stock: item.stock,
+          isStockCapped: item.isStockCapped,
+          baseQty: item.baseQty,
+          baseContrib: item.baseContrib,
+          isScaled: isScaled,
+          scaleFactor: scaleFactor,
+          forecastQty: item.forecastQty,
+          effectiveQty: item.forecastQty,
+          contrib: item.contrib,
+          deficitForBrand: db.deficit,
+          shareOfBrandDeficitPct: db.deficit > 0 ? (item.contrib / db.deficit) * 100 : 0,
+          shareOfBoardPct: 0
+        });
       }
       totalContrib += cumContrib;
+
+      var diffFromDeficit = cumContrib - deficitG;
+      var diffPctOfTarget = targetT > 0 ? (Math.abs(diffFromDeficit) / targetT) * 100 : 0;
+      var isWithinTolerance = targetT > 0 ? Math.abs(diffFromDeficit) <= tolVal + 1e-6 : true;
+      var isFullyCovered = cumContrib > 0 && (isScaled ? isWithinTolerance : cumContrib >= deficitG);
 
       brandSummaries.push({
         brand: db.brand,
@@ -1608,11 +1753,18 @@
         actual: db.actual,
         deficit: db.deficit,
         achPct: db.achPct,
+        baseContribTotal: baseSumS,
         contribTotal: cumContrib,
         coveragePct: db.deficit > 0 ? (cumContrib / db.deficit) * 100 : 0,
         blockCount: pickedCount,
+        candidateCount: picked.length,
         cappedCount: brandCappedCount,
-        isFullyCovered: cumContrib >= db.deficit
+        isScaled: isScaled,
+        scaleFactor: scaleFactor,
+        diffFromDeficit: diffFromDeficit,
+        diffPctOfTarget: diffPctOfTarget,
+        isWithinTolerance: isWithinTolerance,
+        isFullyCovered: isFullyCovered
       });
     }
 
@@ -1649,6 +1801,7 @@
       totalContrib: totalContrib,
       overallCoveragePct: totalDeficit > 0 ? (totalContrib / totalDeficit) * 100 : 0,
       cappedBlockCount: cappedBlockCount,
+      scaledBrandCount: scaledBrandCount,
       topNPerBrand: TOP_N_PER_BRAND,
       emptyReason: emptyReason
     };

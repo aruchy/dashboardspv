@@ -14,6 +14,8 @@
     brand: 'ALL',
     store: 'ALL',
     activeTab: 'stock', // 'stock' | 'bblock'
+    bblockSortBy: 'contrib',
+    bblockSortDir: 'desc',
     searches: {
       HP: '',
       TABLET: '',
@@ -40,7 +42,7 @@
       label: 'Building Block',
       btnId: 's3-tab-bblock',
       panelId: 's3-panel-bblock',
-      hint: 'Menampilkan kombinasi forecast top 5 type SKU 2 berstok per brand yang kekurangan target'
+      hint: 'Menampilkan kombinasi forecast top 5 type SKU 2 berstok yang disesuaikan ke kekurangan target per brand'
     }
   };
 
@@ -578,14 +580,19 @@
 
   function formatBrickQtyLine(brick, innerW) {
     var cfg = SPVDash.Config;
+    if (brick.isScaled) {
+      return innerW >= 185
+        ? cfg.formatNum(brick.forecastQty) + ' u · Stok ' + cfg.formatNum(brick.stock)
+        : cfg.formatNum(brick.forecastQty) + ' u';
+    }
     if (brick.isStockCapped) {
       return innerW >= 185
-        ? cfg.formatNum(brick.stock) + ' u (stok) · avg ' + formatAvgQtyCompact(brick.avgQty3m)
-        : cfg.formatNum(brick.stock) + ' u (stok)';
+        ? cfg.formatNum(brick.forecastQty) + ' u (stok) · avg ' + formatAvgQtyCompact(brick.avgQty3m)
+        : cfg.formatNum(brick.forecastQty) + ' u (stok)';
     }
     return innerW >= 175
-      ? formatAvgQtyCompact(brick.avgQty3m) + ' u/bln · Stok ' + cfg.formatNum(brick.stock)
-      : formatAvgQtyCompact(brick.avgQty3m) + ' u/bln';
+      ? formatAvgQtyCompact(brick.forecastQty) + ' u/bln · Stok ' + cfg.formatNum(brick.stock)
+      : formatAvgQtyCompact(brick.forecastQty) + ' u/bln';
   }
 
   function computeSquarifiedLayout(items, x, y, width, height) {
@@ -839,6 +846,10 @@
         ? '0.0% · Kosong'
         : (cfg.formatPct(bs.coveragePct) + (bs.isFullyCovered ? ' · Tertutup' : ' · Sebagian'));
       var barPct = Math.max(0, Math.min(100, bs.coveragePct || 0));
+      var scaleNoteHtml = bs.isScaled
+        ? '<div class="s3-bb-brand-scale-note tabular-nums">Disesuaikan ke kekurangan target (skala ' +
+            cfg.escapeHtml(cfg.formatPct(bs.scaleFactor * 100)) + ')</div>'
+        : '';
 
       return '<div class="s3-bb-brand-card" style="--bb-brand-color:' + cfg.escapeHtml(accentColor) + ';">' +
         '<div class="s3-bb-brand-head">' +
@@ -854,11 +865,12 @@
         '    <span class="s3-bb-metric-val tabular-nums">' + cfg.escapeHtml(cfg.formatCompactIDR(bs.deficit)) + '</span>' +
         '  </div>' +
         '  <div>' +
-        '    <span class="s3-bb-metric-lbl">Blok (' + cfg.formatNum(bs.blockCount) + ' SKU 2)</span>' +
+        '    <span class="s3-bb-metric-lbl">Forecast (' + cfg.formatNum(bs.blockCount) + ' SKU 2)</span>' +
         '    <span class="s3-bb-metric-val tabular-nums">' + cfg.escapeHtml(cfg.formatCompactIDR(bs.contribTotal)) + '</span>' +
         '  </div>' +
         '</div>' +
         '<div class="s3-bb-brand-sub tabular-nums">Target: ' + cfg.escapeHtml(cfg.formatCompactIDR(bs.target)) + ' | Actual: ' + cfg.escapeHtml(cfg.formatCompactIDR(bs.actual)) + '</div>' +
+        scaleNoteHtml +
         '<div class="s3-bb-progress-track" aria-hidden="true">' +
         '  <div class="s3-bb-progress-fill" style="width:' + barPct.toFixed(1) + '%;background:' + cfg.escapeHtml(accentColor) + ';"></div>' +
         '</div>' +
@@ -955,10 +967,18 @@
     }
 
     if (footnoteEl) {
-      if (bricks.length && bbData.cappedBlockCount > 0) {
-        footnoteEl.textContent = 'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target. ' + bbData.cappedBlockCount + ' SKU 2 dibatasi stok tersedia (stok < rata-rata qty 3 bln); brand tercapai tidak ditampilkan.';
-      } else if (bricks.length) {
-        footnoteEl.textContent = 'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target; seluruh blok memiliki stok mencukupi (>= rata-rata qty 3 bln). Brand tercapai tidak ditampilkan.';
+      if (bricks.length) {
+        var noteParts = [
+          'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target; diskalakan ke kekurangan jika dasar melebihi kekurangan (toleransi +/-5% Target), tanpa skala naik jika dasar di bawah kekurangan.'
+        ];
+        if (bbData.scaledBrandCount > 0) {
+          noteParts.push(bbData.scaledBrandCount + ' brand disesuaikan proporsional.');
+        }
+        if (bbData.cappedBlockCount > 0) {
+          noteParts.push(bbData.cappedBlockCount + ' SKU 2 berdasar stok tersedia.');
+        }
+        noteParts.push('Brand tercapai tidak ditampilkan.');
+        footnoteEl.textContent = noteParts.join(' ');
       } else {
         footnoteEl.textContent = 'Kombinasi forecast mengambil hingga top 5 type SKU 2 DEVICE berstok (> 0) per brand yang masih kekurangan target.';
       }
@@ -1015,19 +1035,19 @@
           var pal = getBrickBrandPalette(d.brand, isDark);
           var swatch = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:' +
             cfg.escapeHtml(pal.fill) + ';border:1px solid ' + cfg.escapeHtml(pal.bevel) + ';vertical-align:middle;"></span>';
+          var qtyLabel = d.isScaled
+            ? 'Qty Forecast: <b>' + cfg.formatNum(d.forecastQty) + ' unit</b> <i>(skala ' + cfg.formatPct(d.scaleFactor * 100) + ')</i>'
+            : (d.isStockCapped
+              ? 'Qty Forecast: <b>' + cfg.formatNum(d.forecastQty) + ' unit</b> <i>(dibatasi stok)</i>'
+              : 'Qty Forecast: <b>' + formatAvgQtyCompact(d.forecastQty) + ' unit</b> <i>(rata-rata 3 bln)</i>');
           var lines = [
             '<strong>' + cfg.escapeHtml(d.sku2) + '</strong>',
             swatch + 'Brand: <b>' + cfg.escapeHtml(d.brand) + '</b>' + (d.cat2 ? ' (' + cfg.escapeHtml(d.cat2) + ')' : ''),
-            'Kontribusi Forecast: <b>' + cfg.formatIDR(d.contrib) + '</b>'
+            'Kontribusi Forecast: <b>' + cfg.formatIDR(d.contrib) + '</b>',
+            qtyLabel,
+            'Stok Tersedia: <b>' + cfg.formatNum(d.stock) + ' unit</b>',
+            'Tutup Kekurangan ' + cfg.escapeHtml(d.brand) + ': <b>' + cfg.formatPct(d.shareOfBrandDeficitPct) + '</b>'
           ];
-          if (d.isStockCapped) {
-            lines.push('Rata-rata Net 3 bln: ' + cfg.formatIDR(d.avgNet3m) + ' <i>(dibatasi stok)</i>');
-            lines.push('Rata-rata Jual: <b>' + formatAvgQtyCompact(d.avgQty3m) + ' u/bln</b> -> Hitung: <b>' + cfg.formatNum(d.effectiveQty) + ' u</b>');
-          } else {
-            lines.push('Rata-rata Jual 3 bln: <b>' + formatAvgQtyCompact(d.avgQty3m) + ' u/bln</b>');
-          }
-          lines.push('Stok Tersedia: <b>' + cfg.formatNum(d.stock) + ' unit</b>');
-          lines.push('Tutup Kekurangan ' + cfg.escapeHtml(d.brand) + ': <b>' + cfg.formatPct(d.shareOfBrandDeficitPct) + '</b>');
           return lines.join('<br/>');
         }
       },
@@ -1133,11 +1153,151 @@
     }, true);
   }
 
+  var VALID_BB_SORT_COLS = {
+    brand: true,
+    sku2: true,
+    avgQty3m: true,
+    stock: true,
+    avgUnitPrice: true,
+    forecastQty: true,
+    contrib: true
+  };
+
+  function normalizeBbSortCol(col) {
+    return VALID_BB_SORT_COLS[col] ? col : 'contrib';
+  }
+
+  function sortBuildingBlockRows(bricks, sortBy, sortDir) {
+    var list = Array.isArray(bricks) ? bricks.slice() : [];
+    var col = normalizeBbSortCol(sortBy);
+    var mult = sortDir === 'asc' ? 1 : -1;
+
+    return list.sort(function (a, b) {
+      var cmp = 0;
+      if (col === 'brand' || col === 'sku2') {
+        cmp = String(a[col] || '').localeCompare(String(b[col] || ''), 'id');
+      } else {
+        cmp = (Number(a[col]) || 0) - (Number(b[col]) || 0);
+      }
+      if (cmp !== 0) return cmp * mult;
+      if (b.contrib !== a.contrib) return b.contrib - a.contrib;
+      var brandCmp = String(a.brand || '').localeCompare(String(b.brand || ''), 'id');
+      if (brandCmp !== 0) return brandCmp;
+      return String(a.sku2 || '').localeCompare(String(b.sku2 || ''), 'id');
+    });
+  }
+
+  function syncBuildingBlockSortHeaders() {
+    var headers = document.querySelectorAll('#s3-bb-table th[data-s3-bb-sort]');
+    var activeCol = normalizeBbSortCol(state.bblockSortBy);
+    var activeDir = state.bblockSortDir === 'asc' ? 'asc' : 'desc';
+    for (var i = 0; i < headers.length; i++) {
+      var thEl = headers[i];
+      var key = thEl.getAttribute('data-s3-bb-sort');
+      var isCur = key === activeCol;
+      thEl.setAttribute('aria-sort', isCur ? (activeDir === 'asc' ? 'ascending' : 'descending') : 'none');
+      var btn = thEl.querySelector('.th-sort-btn');
+      if (btn) {
+        btn.classList.toggle('is-sorted', isCur);
+        btn.dataset.dir = isCur ? activeDir : '';
+      }
+    }
+  }
+
+  function renderBuildingBlockTable(bbData, isDark) {
+    var cfg = SPVDash.Config;
+    var card = document.getElementById('s3-bb-table-card');
+    var tbody = document.getElementById('s3-bb-tbody');
+    var tfoot = document.getElementById('s3-bb-tfoot');
+    var countEl = document.getElementById('s3-bb-table-count');
+
+    var bricks = (bbData && bbData.bricks) || [];
+    syncBuildingBlockSortHeaders();
+
+    if (!bricks.length) {
+      if (card) card.hidden = true;
+      if (tbody) tbody.innerHTML = '';
+      if (tfoot) tfoot.innerHTML = '';
+      if (countEl) countEl.textContent = '0 SKU 2';
+      return;
+    }
+
+    if (card) card.hidden = false;
+    var sorted = sortBuildingBlockRows(bricks, state.bblockSortBy, state.bblockSortDir);
+    var sumAvgQty = 0;
+    var sumStock = 0;
+    var sumForecastQty = 0;
+    var sumContrib = 0;
+
+    if (tbody) {
+      tbody.innerHTML = sorted.map(function (r) {
+        var pal = getBrickBrandPalette(r.brand, isDark);
+        sumAvgQty += Number(r.avgQty3m) || 0;
+        sumStock += Number(r.stock) || 0;
+        sumForecastQty += Number(r.forecastQty) || 0;
+        sumContrib += Number(r.contrib) || 0;
+        var forecastQtyText = r.isScaled
+          ? cfg.formatNum(r.forecastQty) + ' u'
+          : formatAvgQtyCompact(r.forecastQty) + ' u';
+
+        return '<tr>' +
+          '<td><span class="s3-bb-table-brand-cell">' +
+          '  <span class="s3-bb-brand-swatch" style="background:' + cfg.escapeHtml(pal.fill) + ';border-color:' + cfg.escapeHtml(pal.bevel) + ';"></span>' +
+          '  <span>' + cfg.escapeHtml(r.brand) + '</span>' +
+          '</span></td>' +
+          '<td class="sku-cell" title="' + cfg.escapeHtml(r.sku2) + '">' + cfg.escapeHtml(r.sku2) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.escapeHtml(formatAvgQtyCompact(r.avgQty3m) + ' u/bln') + '</td>' +
+          '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatNum(r.stock) + ' u') + '</td>' +
+          '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(r.avgUnitPrice)) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.escapeHtml(forecastQtyText) + '</td>' +
+          '<td class="num tabular-nums"><strong>' + cfg.escapeHtml(cfg.formatIDR(r.contrib)) + '</strong></td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    if (tfoot) {
+      var allIntegerForecast = sorted.every(function (r) {
+        return r.isScaled || Math.abs(r.forecastQty - Math.round(r.forecastQty)) < 0.05;
+      });
+      var totalForecastText = (allIntegerForecast ? cfg.formatNum(sumForecastQty) : formatAvgQtyCompact(sumForecastQty)) + ' u';
+      var weightedAspText = sumForecastQty > 0 ? cfg.formatIDR(sumContrib / sumForecastQty) : '-';
+      tfoot.innerHTML = '<tr class="s3-bb-tfoot-row">' +
+        '<td>Total</td>' +
+        '<td class="tabular-nums">' + cfg.formatNum(sorted.length) + ' SKU 2</td>' +
+        '<td class="num tabular-nums">' + cfg.escapeHtml(formatAvgQtyCompact(sumAvgQty) + ' u/bln') + '</td>' +
+        '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatNum(sumStock) + ' u') + '</td>' +
+        '<td class="num tabular-nums">' + cfg.escapeHtml(weightedAspText) + '</td>' +
+        '<td class="num tabular-nums">' + cfg.escapeHtml(totalForecastText) + '</td>' +
+        '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(sumContrib)) + '</td>' +
+        '</tr>';
+    }
+
+    if (countEl) {
+      countEl.textContent = cfg.formatNum(sorted.length) + ' SKU 2 · ' + cfg.formatCompactIDR(sumContrib);
+    }
+  }
+
+  function setBuildingBlockSort(col) {
+    var safeCol = normalizeBbSortCol(col);
+    if (state.bblockSortBy === safeCol) {
+      state.bblockSortDir = state.bblockSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      state.bblockSortBy = safeCol;
+      state.bblockSortDir = (safeCol === 'brand' || safeCol === 'sku2') ? 'asc' : 'desc';
+    }
+    if (lastBblockData) {
+      renderBuildingBlockTable(lastBblockData, SPVDash.Config.getChartTheme().isDark);
+    } else {
+      syncBuildingBlockSortHeaders();
+    }
+  }
+
   function renderBuildingBlockSection(bbData) {
     var th = SPVDash.Config.getChartTheme();
     renderBuildingBlockSummary(bbData, th.isDark);
     renderBuildingBlockLegend(bbData, th.isDark);
     renderBuildingBlockBoard(bbData);
+    renderBuildingBlockTable(bbData, th.isDark);
   }
 
   /* ------------------------------------------------------------------------
@@ -1305,6 +1465,18 @@
       });
     }
 
+    var bbSortHeaders = document.querySelectorAll('#s3-bb-table th[data-s3-bb-sort]');
+    for (var sbi = 0; sbi < bbSortHeaders.length; sbi++) {
+      var bbSortBtn = bbSortHeaders[sbi].querySelector('.th-sort-btn') || bbSortHeaders[sbi];
+      bbSortBtn.addEventListener('click', function (ev) {
+        var th = ev.currentTarget && ev.currentTarget.closest
+          ? ev.currentTarget.closest('[data-s3-bb-sort]')
+          : null;
+        if (!th) return;
+        setBuildingBlockSort(th.getAttribute('data-s3-bb-sort'));
+      });
+    }
+
     cfg.RUNRATE_CATEGORIES.forEach(function (cat) {
       var searchInput = document.getElementById('s3-search-' + cat);
       var clearBtn = document.getElementById('s3-clear-' + cat);
@@ -1403,6 +1575,9 @@
     getState: function () { return Object.assign({}, state, { months: state.months.slice() }); },
     getLastData: function () { return lastData; },
     getLastBuildingBlockData: function () { return lastBblockData; },
+    setBuildingBlockSort: setBuildingBlockSort,
+    getBuildingBlockSort: function () { return { sortBy: state.bblockSortBy, sortDir: state.bblockSortDir }; },
+    _sortBuildingBlockRows: sortBuildingBlockRows,
     _computeSquarifiedLayout: computeSquarifiedLayout,
     _computeBrickLabelPlan: computeBrickLabelPlan
   };

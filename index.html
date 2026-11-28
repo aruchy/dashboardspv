@@ -2262,6 +2262,7 @@ a {
 .s3-bb-summary-grid[hidden],
 .s3-bb-legend[hidden],
 .s3-bb-board-shell[hidden],
+.s3-bb-table-card[hidden],
 #s3-brand-filter-field[hidden],
 #s3-mobile-filter-toggle[hidden] {
   display: none !important;
@@ -2366,9 +2367,17 @@ a {
   text-overflow: ellipsis;
 }
 
+.s3-bb-brand-scale-note {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--primary);
+  line-height: 1.35;
+}
+
 .s3-bb-progress-track {
   width: 100%;
   height: 4px;
+  margin-top: auto;
   border-radius: var(--radius-pill);
   background-color: var(--glass-input);
   overflow: hidden;
@@ -2437,6 +2446,34 @@ a {
 [data-theme="light"] .s3-bb-brand-swatch,
 [data-theme="light"] .s3-bb-legend-swatch {
   border-color: rgba(15, 23, 42, 0.22);
+}
+
+.s3-bb-table-card {
+  margin-top: 14px;
+}
+
+.s3-bb-table-brand-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#s3-bb-table thead th {
+  background-color: var(--table-head-bg);
+}
+
+.s3-bb-tfoot-row td {
+  font-weight: 800;
+  color: var(--text-primary);
+  background-color: var(--table-head-bg);
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 0;
+}
+
+.is-exporting .s3-bb-tfoot-row td {
+  background-color: var(--table-head-bg) !important;
 }
 
 .monthly-summary-row {
@@ -5279,7 +5316,7 @@ a {
                   <div class="chart-card-head">
                     <div>
                       <h3 class="chart-title">Papan Building Block (SKU 2 Berstok)</h3>
-                      <p class="chart-subtitle">Kombinasi forecast top 5 type SKU 2 berstok per brand yang kekurangan target, berdasarkan rata-rata Net 3 bulan sebelumnya (stok &gt; 0)</p>
+                      <p class="chart-subtitle">Kombinasi forecast top 5 type SKU 2 berstok per brand kurang target, disesuaikan proporsional ke kekurangan target (toleransi &plusmn;5% Target; tanpa skala naik jika dasar di bawah kekurangan)</p>
                     </div>
                     <div class="s3-bb-chips">
                       <span id="s3-bb-window-chip" class="pill-chip tabular-nums">-</span>
@@ -5295,6 +5332,47 @@ a {
                     <p id="empty-s3-bblock-desc" class="empty-state-desc">Tidak ada brand yang kekurangan target pada periode dan toko terpilih.</p>
                   </div>
                   <div id="s3-bb-footnote" class="unpriced-footnote tabular-nums">-</div>
+                </article>
+
+                <article id="s3-bb-table-card" class="chart-card s3-bb-table-card" hidden>
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Daftar SKU 2 Building Block</h3>
+                      <p class="chart-subtitle">Semua type SKU 2 yang tampil di papan, klik header kolom untuk mengurutkan</p>
+                    </div>
+                    <span id="s3-bb-table-count" class="pill-chip tabular-nums">-</span>
+                  </div>
+                  <div id="s3-bb-table-wrap" class="data-table-wrap">
+                    <table id="s3-bb-table" class="data-table">
+                      <thead>
+                        <tr>
+                          <th data-s3-bb-sort="brand" aria-sort="none">
+                            <button type="button" class="th-sort-btn"><span>Brand</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                          <th data-s3-bb-sort="sku2" aria-sort="none">
+                            <button type="button" class="th-sort-btn"><span>SKU 2</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                          <th class="num" data-s3-bb-sort="avgQty3m" aria-sort="none">
+                            <button type="button" class="th-sort-btn"><span>Rata-rata Penjualan</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                          <th class="num" data-s3-bb-sort="stock" aria-sort="none">
+                            <button type="button" class="th-sort-btn"><span>Stock</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                          <th class="num" data-s3-bb-sort="avgUnitPrice" aria-sort="none">
+                            <button type="button" class="th-sort-btn"><span>ASP</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                          <th class="num" data-s3-bb-sort="forecastQty" aria-sort="none">
+                            <button type="button" class="th-sort-btn"><span>Qty Forecast</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                          <th class="num" data-s3-bb-sort="contrib" aria-sort="descending">
+                            <button type="button" class="th-sort-btn is-sorted" data-dir="desc"><span>Value</span><span class="th-sort-icon" aria-hidden="true"></span></button>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody id="s3-bb-tbody"></tbody>
+                      <tfoot id="s3-bb-tfoot"></tfoot>
+                    </table>
+                  </div>
                 </article>
               </div>
             </div>
