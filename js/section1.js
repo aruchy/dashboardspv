@@ -2140,7 +2140,7 @@
           opacity: hasSelection && !s.isSelected ? 0.34 : 1,
           borderColor: s.isSelected ? th.textPrimary : (th.isDark ? '#0C1A32' : '#FFFFFF'),
           borderWidth: s.isSelected ? 2.5 : 1.5,
-          borderRadius: 8
+          borderRadius: 4
         }
       };
     });
@@ -2150,20 +2150,21 @@
       title: {
         text: centerTitleText,
         subtext: centerSubText,
-        left: '49.5%',
-        top: '30.5%',
+        left: '50%',
+        top: '34%',
+        padding: 0,
         textAlign: 'center',
         itemGap: 3,
         textStyle: {
-          fontSize: 19,
+          fontSize: 18,
           fontWeight: 800,
           color: th.textPrimary,
           fontFamily: 'Plus Jakarta Sans, sans-serif'
         },
         subtextStyle: {
-          fontSize: 9,
+          fontSize: 8.5,
           fontWeight: 600,
-          lineHeight: 12.5,
+          lineHeight: 11.5,
           color: th.textSecondary,
           fontFamily: 'Plus Jakarta Sans, sans-serif'
         }
@@ -2196,17 +2197,17 @@
         {
           name: 'Kontribusi Toko',
           type: 'pie',
-          radius: ['46%', '56%'],
+          radius: ['40%', '50%'],
           center: ['50%', '41%'],
-          startAngle: 95,
-          padAngle: 2,
-          minAngle: 4,
+          startAngle: 90,
+          padAngle: 1,
+          minAngle: 0,
           minShowLabelAngle: 0,
           avoidLabelOverlap: true,
           selectedMode: 'single',
           selectedOffset: 7,
           itemStyle: {
-            borderRadius: 8
+            borderRadius: 4
           },
           labelLayout: {
             hideOverlap: false,
@@ -2214,18 +2215,20 @@
           },
           labelLine: {
             show: true,
-            length: 8,
-            length2: 10,
+            length: 5,
+            length2: 5,
             smooth: 0.2
           },
           label: {
             show: true,
+            bleedMargin: 2,
+            distanceToLabelLine: 2,
             formatter: function (p) {
               return '{st|' + donutLabelName(p.name) + '} {pc|' + cfg.formatPct(p.data.sharePct) + '}';
             },
             rich: {
-              st: { fontSize: 9.6, fontWeight: 600, color: th.textSecondary, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-              pc: { fontSize: 10.2, fontWeight: 800, color: th.textPrimary, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+              st: { fontSize: 8.5, fontWeight: 600, color: th.textSecondary, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              pc: { fontSize: 9, fontWeight: 800, color: th.textPrimary, fontFamily: 'Plus Jakarta Sans, sans-serif' }
             }
           },
           data: seriesData
@@ -2234,7 +2237,7 @@
           name: 'Cincin Fokus',
           type: 'gauge',
           center: ['50%', '41%'],
-          radius: '40%',
+          radius: '34%',
           startAngle: 90,
           endAngle: -270,
           min: 0,
