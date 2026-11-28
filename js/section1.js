@@ -11,7 +11,7 @@
     year: null,
     months: [],
     store: 'ALL',
-    activeTab: 'store', // 'store' | 'brand'
+    activeTab: 'store', // 'store' | 'brand' | 'trend' | 'attach'
     dowMetric: 'value', // 'value' | 'qty'
     dailyHighlight: null, // null | 'high' | 'low'
     heatmapBrand: 'APPLE',
@@ -21,10 +21,45 @@
     }
   };
 
+  var VALID_TABS = ['store', 'brand', 'trend', 'attach'];
+
   var TAB_CHART_IDS = {
     store: ['chart-s1-ach', 'chart-s1-pie'],
-    brand: ['chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap']
+    brand: ['chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap'],
+    trend: ['chart-s1-daily', 'chart-s1-monthly', 'chart-s1-dow', 'chart-s1-radar'],
+    attach: []
   };
+
+  var TAB_META = {
+    store: {
+      label: 'Store',
+      btnId: 's1-tab-store',
+      panelId: 's1-panel-store',
+      hint: 'Menampilkan performa per toko: Achievement & Contribution'
+    },
+    brand: {
+      label: 'Brand',
+      btnId: 's1-tab-brand',
+      panelId: 's1-panel-brand',
+      hint: 'Menampilkan performa per brand: Sales, Achievement & Heatmap'
+    },
+    trend: {
+      label: 'Trend Sales',
+      btnId: 's1-tab-trend',
+      panelId: 's1-panel-trend',
+      hint: 'Menampilkan tren harian, bulanan (MoM), rata-rata hari & ASP radar'
+    },
+    attach: {
+      label: 'Attachment Rate',
+      btnId: 's1-tab-attach',
+      panelId: 's1-panel-attach',
+      hint: 'Menampilkan Attach Rate ACC & VAS beserta rincian brand'
+    }
+  };
+
+  function normalizeTabKey(tabKey) {
+    return TAB_META[tabKey] ? tabKey : 'store';
+  }
 
   var currentDataset = null;
   var lastSectionData = null;
@@ -586,6 +621,67 @@
     }, true);
   }
 
+  function renderMonthlyTrendTable(monthlyTrend, hasData) {
+    var cfg = SPVDash.Config;
+    var wrap = document.getElementById('s1-monthly-table-wrap');
+    var tbody = document.getElementById('s1-monthly-tbody');
+    var tfoot = document.getElementById('s1-monthly-tfoot');
+    if (!wrap || !tbody || !tfoot) return;
+
+    if (!hasData || !monthlyTrend || !monthlyTrend.length) {
+      wrap.hidden = true;
+      tbody.innerHTML = '';
+      tfoot.innerHTML = '';
+      return;
+    }
+
+    function formatMomCell(val) {
+      if (val == null || !Number.isFinite(val)) {
+        return '<td class="num tabular-nums monthly-mom--na">\u2014</td>';
+      }
+      var cls = val >= 0 ? 'monthly-mom--pos' : 'monthly-mom--neg';
+      return '<td class="num tabular-nums ' + cls + '">' + cfg.escapeHtml(cfg.formatSignedPct(val)) + '</td>';
+    }
+
+    var totalNet = 0;
+    var momSum = 0;
+    var momCount = 0;
+    var bodyRows = [];
+
+    for (var i = 0; i < monthlyTrend.length; i++) {
+      var r = monthlyTrend[i];
+      totalNet += r.net;
+      if (r.momPct != null && Number.isFinite(r.momPct)) {
+        momSum += r.momPct;
+        momCount += 1;
+      }
+      bodyRows.push(
+        '<tr>' +
+        '<td>' + cfg.escapeHtml(r.fullLabel || r.label || '-') + '</td>' +
+        '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(r.net)) + '</td>' +
+        formatMomCell(r.momPct) +
+        '</tr>'
+      );
+    }
+
+    var avgNet = totalNet / monthlyTrend.length;
+    var avgMom = momCount > 0 ? momSum / momCount : null;
+
+    tbody.innerHTML = bodyRows.join('');
+    tfoot.innerHTML =
+      '<tr class="monthly-row-total">' +
+      '<th scope="row">Total</th>' +
+      '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(totalNet)) + '</td>' +
+      '<td class="num tabular-nums monthly-mom--na">\u2014</td>' +
+      '</tr>' +
+      '<tr class="monthly-row-avg">' +
+      '<th scope="row">Rata-rata</th>' +
+      '<td class="num tabular-nums">' + cfg.escapeHtml(cfg.formatIDR(avgNet)) + '</td>' +
+      formatMomCell(avgMom) +
+      '</tr>';
+    wrap.hidden = false;
+  }
+
   // Revision Item 7: Sales Monthly Trend + MoM Growth %
   function renderMonthlyTrendChart(monthlyTrend) {
     var cfg = SPVDash.Config;
@@ -599,6 +695,7 @@
       dom.hidden = true;
       emptyEl.hidden = false;
       if (badgeEl) badgeEl.hidden = true;
+      renderMonthlyTrendTable(null, false);
       return;
     }
 
@@ -620,11 +717,13 @@
       SPVDash.Exporter.disposeChart('chart-s1-monthly');
       dom.hidden = true;
       emptyEl.hidden = false;
+      renderMonthlyTrendTable(null, false);
       return;
     }
 
     dom.hidden = false;
     emptyEl.hidden = true;
+    renderMonthlyTrendTable(monthlyTrend, true);
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-monthly');
 
     var nets = monthlyTrend.map(function (r) { return r.net; });
@@ -2299,19 +2398,19 @@
     }, true);
   }
 
-  function renderAlwaysVisibleCharts(data) {
-    renderChart2DailyTrend(data.dailyTrend);
-    renderMonthlyTrendChart(data.monthlyTrend);
-    renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary);
-    renderWeekdayAspRadar(data.weekdayAsp);
-    renderChart4AttachRate(data.attachRate);
-  }
-
   function renderTabCharts(tabKey, data) {
-    if (tabKey === 'brand') {
+    var active = normalizeTabKey(tabKey);
+    if (active === 'brand') {
       renderChart1BrandSales(data.brandSales);
       renderBrandAchievementChart(data.brandAchievement);
       renderBrandHeatmapChart(data.brandHeatmap);
+    } else if (active === 'trend') {
+      renderChart2DailyTrend(data.dailyTrend);
+      renderMonthlyTrendChart(data.monthlyTrend);
+      renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary);
+      renderWeekdayAspRadar(data.weekdayAsp);
+    } else if (active === 'attach') {
+      renderChart4AttachRate(data.attachRate);
     } else {
       renderAchievementChart(data.achievement);
       renderChart5StoreContribution(data.storeContribution);
@@ -2319,41 +2418,36 @@
   }
 
   function renderAllCharts(data) {
-    renderAlwaysVisibleCharts(data);
     renderTabCharts(state.activeTab, data);
   }
 
   function applyActiveTabUi() {
-    var active = state.activeTab === 'brand' ? 'brand' : 'store';
-    var storeBtn = document.getElementById('s1-tab-store');
-    var brandBtn = document.getElementById('s1-tab-brand');
-    var storePanel = document.getElementById('s1-panel-store');
-    var brandPanel = document.getElementById('s1-panel-brand');
+    var active = normalizeTabKey(state.activeTab);
+    state.activeTab = active;
     var hintEl = document.getElementById('s1-cat-tab-hint');
 
-    if (storeBtn) {
-      var isStore = active === 'store';
-      storeBtn.classList.toggle('is-active', isStore);
-      storeBtn.setAttribute('aria-selected', isStore ? 'true' : 'false');
-      storeBtn.setAttribute('tabindex', isStore ? '0' : '-1');
+    for (var i = 0; i < VALID_TABS.length; i++) {
+      var key = VALID_TABS[i];
+      var meta = TAB_META[key];
+      var isAct = key === active;
+      var btn = document.getElementById(meta.btnId);
+      var panel = document.getElementById(meta.panelId);
+
+      if (btn) {
+        btn.classList.toggle('is-active', isAct);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        btn.setAttribute('tabindex', isAct ? '0' : '-1');
+      }
+      if (panel) panel.hidden = !isAct;
     }
-    if (brandBtn) {
-      var isBrand = active === 'brand';
-      brandBtn.classList.toggle('is-active', isBrand);
-      brandBtn.setAttribute('aria-selected', isBrand ? 'true' : 'false');
-      brandBtn.setAttribute('tabindex', isBrand ? '0' : '-1');
-    }
-    if (storePanel) storePanel.hidden = active !== 'store';
-    if (brandPanel) brandPanel.hidden = active !== 'brand';
+
     if (hintEl) {
-      hintEl.textContent = active === 'brand'
-        ? 'Menampilkan performa per brand: Sales, Achievement & Heatmap'
-        : 'Menampilkan performa per toko: Achievement & Contribution';
+      hintEl.textContent = TAB_META[active].hint;
     }
   }
 
   function setActiveTab(nextTab, opts) {
-    var target = nextTab === 'brand' ? 'brand' : 'store';
+    var target = normalizeTabKey(nextTab);
     var changed = target !== state.activeTab;
     state.activeTab = target;
     applyActiveTabUi();
@@ -2361,16 +2455,17 @@
     if (!changed && !(opts && opts.force)) return;
     if (!lastSectionData) return;
 
-    if (typeof SPVDash.Exporter.resizeCharts === 'function') {
-      SPVDash.Exporter.resizeCharts(TAB_CHART_IDS[target]);
+    var tabChartIds = TAB_CHART_IDS[target] || [];
+    if (tabChartIds.length && typeof SPVDash.Exporter.resizeCharts === 'function') {
+      SPVDash.Exporter.resizeCharts(tabChartIds);
     }
     renderTabCharts(target, lastSectionData);
 
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(function () {
         if (state.activeTab !== target) return;
-        if (typeof SPVDash.Exporter.resizeCharts === 'function') {
-          SPVDash.Exporter.resizeCharts(TAB_CHART_IDS[target]);
+        if (tabChartIds.length && typeof SPVDash.Exporter.resizeCharts === 'function') {
+          SPVDash.Exporter.resizeCharts(tabChartIds);
         }
         if (target === 'brand' && lastSectionData && lastSectionData.brandHeatmap) {
           var hmDom = document.getElementById('chart-s1-heatmap');
@@ -2385,7 +2480,12 @@
 
   function onActivate() {
     if (!lastSectionData) return;
-    if (state.activeTab === 'brand' && lastSectionData.brandHeatmap) {
+    var active = normalizeTabKey(state.activeTab);
+    var tabChartIds = TAB_CHART_IDS[active] || [];
+    if (tabChartIds.length && typeof SPVDash.Exporter.resizeCharts === 'function') {
+      SPVDash.Exporter.resizeCharts(tabChartIds);
+    }
+    if (active === 'brand' && lastSectionData.brandHeatmap) {
       var hmDom = document.getElementById('chart-s1-heatmap');
       if (hmDom && !hmDom.hidden && hmDom.clientWidth > 0 &&
         (hmDom.clientWidth !== lastHeatmapBox.w || hmDom.clientHeight !== lastHeatmapBox.h)) {
@@ -2412,7 +2512,7 @@
       var found = currentDataset.storeList.find(function (s) { return s.key === state.store; });
       if (found) storeLabel = found.name;
     }
-    var tabLabel = state.activeTab === 'brand' ? 'Brand' : 'Store';
+    var tabLabel = TAB_META[normalizeTabKey(state.activeTab)].label;
     return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) + ' | Toko: ' + storeLabel + ' | Tab: ' + tabLabel;
   }
 

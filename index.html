@@ -2,9 +2,9 @@
 <html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SPV Sales &amp; Stock Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='18' fill='%233B82F6'/%3E%3Cpath d='M18 44V30M28 44V20M38 44V32M48 44V16' stroke='%23F1F6FF' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -1631,6 +1631,7 @@ a {
 .is-exporting .spotlight-card,
 .is-exporting .dow-summary-card,
 .is-exporting .brand-legend-table-wrap,
+.is-exporting .monthly-summary-wrap,
 .is-exporting .weekly-narrative-card,
 .is-exporting .s1-cat-tablist {
   background: var(--solid-card) !important;
@@ -2176,7 +2177,7 @@ a {
   margin: 6px 0;
 }
 
-/* Section 1 Category Tabs (Store | Brand) */
+/* Section 1 Category Tabs (Store | Brand | Trend Sales | Attachment Rate) */
 .s1-cat-tabs-block {
   margin-bottom: var(--space-4);
 }
@@ -2252,6 +2253,104 @@ a {
 
 .s1-cat-panel[hidden] {
   display: none !important;
+}
+
+.monthly-summary-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--glass-input);
+}
+
+.monthly-summary-table {
+  width: 100%;
+  min-width: 340px;
+  border-collapse: collapse;
+  font-size: 0.79rem;
+}
+
+.monthly-summary-table th {
+  text-align: left;
+  padding: 7px 12px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background-color: var(--table-head-bg);
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.monthly-summary-table th.num,
+.monthly-summary-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.monthly-summary-table tbody td {
+  padding: 6px 12px;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.monthly-summary-table tbody tr:hover td {
+  background-color: var(--glass-card);
+}
+
+.monthly-summary-table tbody tr:last-child td {
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.monthly-summary-table tfoot th,
+.monthly-summary-table tfoot td {
+  padding: 7px 12px;
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.monthly-summary-table tfoot th {
+  text-align: left;
+  background-color: transparent;
+}
+
+.monthly-summary-table tfoot tr.monthly-row-total th,
+.monthly-summary-table tfoot tr.monthly-row-total td {
+  background-color: var(--primary-container);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.monthly-summary-table tfoot tr.monthly-row-avg th,
+.monthly-summary-table tfoot tr.monthly-row-avg td {
+  background-color: var(--glass-card-hover);
+  border-bottom: 0;
+}
+
+.monthly-mom--pos {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.monthly-mom--neg {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.monthly-mom--na {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+[data-theme="light"] .monthly-mom--pos {
+  color: #0F766E;
+}
+
+[data-theme="light"] .monthly-mom--neg {
+  color: #BE123C;
 }
 
 .charts-grid-s1 {
@@ -3694,11 +3793,15 @@ a {
     width: 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
+    border-radius: var(--radius-md);
   }
 
   .s1-cat-tab {
     min-height: 44px;
     width: 100%;
+    border-radius: var(--radius-sm);
+    padding: 0 10px;
+    font-size: 0.82rem;
   }
 
   .brand-sales-layout {
@@ -4271,6 +4374,12 @@ a {
                   <button type="button" id="s1-tab-brand" class="s1-cat-tab" role="tab" data-s1-tab="brand" aria-selected="false" aria-controls="s1-panel-brand" tabindex="-1">
                     <span>Brand</span>
                   </button>
+                  <button type="button" id="s1-tab-trend" class="s1-cat-tab" role="tab" data-s1-tab="trend" aria-selected="false" aria-controls="s1-panel-trend" tabindex="-1">
+                    <span>Trend Sales</span>
+                  </button>
+                  <button type="button" id="s1-tab-attach" class="s1-cat-tab" role="tab" data-s1-tab="attach" aria-selected="false" aria-controls="s1-panel-attach" tabindex="-1">
+                    <span>Attachment Rate</span>
+                  </button>
                 </div>
                 <span id="s1-cat-tab-hint" class="s1-cat-tab-hint">Menampilkan performa per toko: Achievement &amp; Contribution</span>
               </div>
@@ -4384,142 +4493,159 @@ a {
                   </div>
                 </article>
               </div>
-            </div>
 
-            <div class="charts-grid-s1">
-              <!-- Row 2: Daily Sales Trend -->
-              <article class="chart-card col-span-12">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Daily Sales Trend</h3>
-                    <p class="chart-subtitle">Tren harian aktual vs rata-rata 3 bulan lalu &amp; MA 10 hari</p>
-                  </div>
-                </div>
-                <div id="chart-s1-daily" class="chart-box" data-chart-id="chart-s1-daily"></div>
-                <div id="empty-s1-daily" class="empty-state" hidden>
-                  <p class="empty-state-title">Belum ada data harian</p>
-                  <p class="empty-state-desc">Tidak ada transaksi penjualan pada bulan dan toko terpilih.</p>
-                </div>
-                <div class="spotlight-row">
-                  <button type="button" id="spot-high-btn" class="spotlight-card spotlight-card--high" aria-pressed="false">
+              <!-- Tab Panel: Trend Sales (hidden by default) -->
+              <div id="s1-panel-trend" class="charts-grid-s1 s1-cat-panel" role="tabpanel" aria-labelledby="s1-tab-trend" data-s1-panel="trend" hidden>
+                <!-- Row 2: Daily Sales Trend -->
+                <article class="chart-card col-span-12">
+                  <div class="chart-card-head">
                     <div>
-                      <div class="spotlight-tag">HARI TERTINGGI</div>
-                      <div id="spot-high-date" class="spotlight-date">-</div>
-                      <div class="spotlight-hint">Klik untuk sorot di grafik</div>
+                      <h3 class="chart-title">Daily Sales Trend</h3>
+                      <p class="chart-subtitle">Tren harian aktual vs rata-rata 3 bulan lalu &amp; MA 10 hari</p>
                     </div>
-                    <div id="spot-high-val" class="spotlight-val tabular-nums">-</div>
-                  </button>
-                  <button type="button" id="spot-low-btn" class="spotlight-card spotlight-card--low" aria-pressed="false">
+                  </div>
+                  <div id="chart-s1-daily" class="chart-box" data-chart-id="chart-s1-daily"></div>
+                  <div id="empty-s1-daily" class="empty-state" hidden>
+                    <p class="empty-state-title">Belum ada data harian</p>
+                    <p class="empty-state-desc">Tidak ada transaksi penjualan pada bulan dan toko terpilih.</p>
+                  </div>
+                  <div class="spotlight-row">
+                    <button type="button" id="spot-high-btn" class="spotlight-card spotlight-card--high" aria-pressed="false">
+                      <div>
+                        <div class="spotlight-tag">HARI TERTINGGI</div>
+                        <div id="spot-high-date" class="spotlight-date">-</div>
+                        <div class="spotlight-hint">Klik untuk sorot di grafik</div>
+                      </div>
+                      <div id="spot-high-val" class="spotlight-val tabular-nums">-</div>
+                    </button>
+                    <button type="button" id="spot-low-btn" class="spotlight-card spotlight-card--low" aria-pressed="false">
+                      <div>
+                        <div class="spotlight-tag">HARI TERENDAH (ADA TRANSAKSI)</div>
+                        <div id="spot-low-date" class="spotlight-date">-</div>
+                        <div class="spotlight-hint">Klik untuk sorot di grafik</div>
+                      </div>
+                      <div id="spot-low-val" class="spotlight-val tabular-nums">-</div>
+                    </button>
+                  </div>
+                </article>
+
+                <!-- Row 3 (Item 4): Sales Monthly Trend + MoM % -->
+                <article class="chart-card col-span-12">
+                  <div class="chart-card-head">
                     <div>
-                      <div class="spotlight-tag">HARI TERENDAH (ADA TRANSAKSI)</div>
-                      <div id="spot-low-date" class="spotlight-date">-</div>
-                      <div class="spotlight-hint">Klik untuk sorot di grafik</div>
+                      <h3 class="chart-title">Sales Monthly Trend &amp; MoM Growth %</h3>
+                      <p class="chart-subtitle">Total Net per bulan terpilih beserta pertumbuhan % vs bulan kalender sebelumnya</p>
                     </div>
-                    <div id="spot-low-val" class="spotlight-val tabular-nums">-</div>
-                  </button>
-                </div>
-              </article>
+                    <span id="s1-monthly-mom-badge" class="pill-chip tabular-nums" hidden>-</span>
+                  </div>
+                  <div id="chart-s1-monthly" class="chart-box chart-box--compact" data-chart-id="chart-s1-monthly"></div>
+                  <div id="empty-s1-monthly" class="empty-state" hidden>
+                    <p class="empty-state-title">Belum ada data tren bulanan</p>
+                    <p class="empty-state-desc">Tidak terdapat transaksi pada bulan terpilih.</p>
+                  </div>
+                  <div id="s1-monthly-table-wrap" class="monthly-summary-wrap" hidden>
+                    <table class="monthly-summary-table" aria-label="Ringkasan Total dan Rata-rata Sales Bulanan">
+                      <thead>
+                        <tr>
+                          <th scope="col">Bulan</th>
+                          <th scope="col" class="num">Total Net</th>
+                          <th scope="col" class="num">MoM Growth %</th>
+                        </tr>
+                      </thead>
+                      <tbody id="s1-monthly-tbody"></tbody>
+                      <tfoot id="s1-monthly-tfoot"></tfoot>
+                    </table>
+                  </div>
+                </article>
 
-              <!-- Row 3 (Item 4): Sales Monthly Trend + MoM % -->
-              <article class="chart-card col-span-12">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Sales Monthly Trend &amp; MoM Growth %</h3>
-                    <p class="chart-subtitle">Total Net per bulan terpilih beserta pertumbuhan % vs bulan kalender sebelumnya</p>
+                <!-- Row 4 Left (Item 5): Average by Day of Week + 3 Summary Figures -->
+                <article class="chart-card col-span-6">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Average by Day of Week</h3>
+                      <p class="chart-subtitle">Rata-rata harian DEVICE saja per hari Senin hingga Minggu pada bulan terpilih</p>
+                    </div>
+                    <div class="seg-control no-export" role="group" aria-label="Metrik hari">
+                      <button type="button" class="seg-btn is-active" data-s1-dow="value" aria-pressed="true">Value (IDR)</button>
+                      <button type="button" class="seg-btn" data-s1-dow="qty" aria-pressed="false">Quantity</button>
+                    </div>
                   </div>
-                  <span id="s1-monthly-mom-badge" class="pill-chip tabular-nums" hidden>-</span>
-                </div>
-                <div id="chart-s1-monthly" class="chart-box chart-box--compact" data-chart-id="chart-s1-monthly"></div>
-                <div id="empty-s1-monthly" class="empty-state" hidden>
-                  <p class="empty-state-title">Belum ada data tren bulanan</p>
-                  <p class="empty-state-desc">Tidak terdapat transaksi pada bulan terpilih.</p>
-                </div>
-              </article>
+                  <div id="chart-s1-dow" class="chart-box chart-box--compact" data-chart-id="chart-s1-dow"></div>
+                  <div id="empty-s1-dow" class="empty-state" hidden>
+                    <p class="empty-state-title">Tidak ada data hari</p>
+                    <p class="empty-state-desc">Tidak ditemukan transaksi DEVICE pada periode dan toko ini.</p>
+                  </div>
+                  <div id="s1-dow-summary" class="dow-summary-row" hidden>
+                    <div class="dow-summary-card">
+                      <span class="dow-summary-label">Rata-rata Sen-Kam</span>
+                      <span id="s1-dow-weekday-val" class="dow-summary-val tabular-nums">-</span>
+                      <span id="s1-dow-weekday-sub" class="dow-summary-sub tabular-nums">-</span>
+                    </div>
+                    <div class="dow-summary-card">
+                      <span class="dow-summary-label">Rata-rata Jum-Min</span>
+                      <span id="s1-dow-weekend-val" class="dow-summary-val tabular-nums">-</span>
+                      <span id="s1-dow-weekend-sub" class="dow-summary-sub tabular-nums">-</span>
+                    </div>
+                    <div class="dow-summary-card dow-summary-card--overall">
+                      <span class="dow-summary-label">Rata-rata Keseluruhan</span>
+                      <span id="s1-dow-overall-val" class="dow-summary-val tabular-nums">-</span>
+                      <span id="s1-dow-overall-sub" class="dow-summary-sub tabular-nums">-</span>
+                    </div>
+                  </div>
+                </article>
 
-              <!-- Row 4 Left (Item 5): Average by Day of Week + 3 Summary Figures -->
-              <article class="chart-card col-span-6">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Average by Day of Week</h3>
-                    <p class="chart-subtitle">Rata-rata harian DEVICE saja per hari Senin hingga Minggu pada bulan terpilih</p>
+                <!-- Row 4 Right (Item 6): Weekday ASP Radar moved into Section 1 -->
+                <article class="chart-card col-span-6">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Weekday ASP Radar (Senin s/d Minggu)</h3>
+                      <p class="chart-subtitle">Average Selling Price (DEVICE Net / DEVICE Qty) per hari mengikuti filter aktif</p>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <span id="s1-radar-avg" class="pill-chip pill-chip--info tabular-nums" hidden>-</span>
+                      <span id="s1-radar-peak" class="pill-chip pill-chip--positive tabular-nums" hidden>-</span>
+                      <span id="s1-radar-low" class="pill-chip pill-chip--amber tabular-nums" hidden>-</span>
+                    </div>
                   </div>
-                  <div class="seg-control no-export" role="group" aria-label="Metrik hari">
-                    <button type="button" class="seg-btn is-active" data-s1-dow="value" aria-pressed="true">Value (IDR)</button>
-                    <button type="button" class="seg-btn" data-s1-dow="qty" aria-pressed="false">Quantity</button>
+                  <div id="chart-s1-radar" class="chart-box chart-box--radar" data-chart-id="chart-s1-radar"></div>
+                  <div id="empty-s1-radar" class="empty-state" hidden>
+                    <p class="empty-state-title">Data ASP mingguan kosong</p>
+                    <p class="empty-state-desc">Tidak ditemukan transaksi DEVICE dengan Qty &gt; 0 pada filter aktif ini.</p>
                   </div>
-                </div>
-                <div id="chart-s1-dow" class="chart-box chart-box--compact" data-chart-id="chart-s1-dow"></div>
-                <div id="empty-s1-dow" class="empty-state" hidden>
-                  <p class="empty-state-title">Tidak ada data hari</p>
-                  <p class="empty-state-desc">Tidak ditemukan transaksi DEVICE pada periode dan toko ini.</p>
-                </div>
-                <div id="s1-dow-summary" class="dow-summary-row" hidden>
-                  <div class="dow-summary-card">
-                    <span class="dow-summary-label">Rata-rata Sen-Kam</span>
-                    <span id="s1-dow-weekday-val" class="dow-summary-val tabular-nums">-</span>
-                    <span id="s1-dow-weekday-sub" class="dow-summary-sub tabular-nums">-</span>
-                  </div>
-                  <div class="dow-summary-card">
-                    <span class="dow-summary-label">Rata-rata Jum-Min</span>
-                    <span id="s1-dow-weekend-val" class="dow-summary-val tabular-nums">-</span>
-                    <span id="s1-dow-weekend-sub" class="dow-summary-sub tabular-nums">-</span>
-                  </div>
-                  <div class="dow-summary-card dow-summary-card--overall">
-                    <span class="dow-summary-label">Rata-rata Keseluruhan</span>
-                    <span id="s1-dow-overall-val" class="dow-summary-val tabular-nums">-</span>
-                    <span id="s1-dow-overall-sub" class="dow-summary-sub tabular-nums">-</span>
-                  </div>
-                </div>
-              </article>
+                </article>
+              </div>
 
-              <!-- Row 4 Right (Item 6): Weekday ASP Radar moved into Section 1 -->
-              <article class="chart-card col-span-6">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Weekday ASP Radar (Senin s/d Minggu)</h3>
-                    <p class="chart-subtitle">Average Selling Price (DEVICE Net / DEVICE Qty) per hari mengikuti filter aktif</p>
+              <!-- Tab Panel: Attachment Rate (hidden by default) -->
+              <div id="s1-panel-attach" class="charts-grid-s1 s1-cat-panel" role="tabpanel" aria-labelledby="s1-tab-attach" data-s1-panel="attach" hidden>
+                <!-- Row 5: Attach Rate & Value (with Expandable VAS Brand Breakdown) -->
+                <article class="chart-card col-span-12">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Attach Rate (AR) &amp; Value</h3>
+                      <p class="chart-subtitle">Rasio Qty ACC &amp; VAS terhadap Qty DEVICE (klik Insurance / Provider untuk detail brand)</p>
+                    </div>
+                    <span id="ar-device-basis" class="ar-meta-badge tabular-nums">Basis DEVICE: 0 unit</span>
                   </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    <span id="s1-radar-avg" class="pill-chip pill-chip--info tabular-nums" hidden>-</span>
-                    <span id="s1-radar-peak" class="pill-chip pill-chip--positive tabular-nums" hidden>-</span>
-                    <span id="s1-radar-low" class="pill-chip pill-chip--amber tabular-nums" hidden>-</span>
+                  <div id="ar-table-container" class="ar-table-wrap">
+                    <table class="ar-table">
+                      <thead>
+                        <tr>
+                          <th>Kategori / Brand</th>
+                          <th class="num">Qty</th>
+                          <th class="num">AR %</th>
+                          <th>Proporsi</th>
+                          <th class="num">Value (IDR)</th>
+                        </tr>
+                      </thead>
+                      <tbody id="ar-tbody"></tbody>
+                    </table>
                   </div>
-                </div>
-                <div id="chart-s1-radar" class="chart-box chart-box--radar" data-chart-id="chart-s1-radar"></div>
-                <div id="empty-s1-radar" class="empty-state" hidden>
-                  <p class="empty-state-title">Data ASP mingguan kosong</p>
-                  <p class="empty-state-desc">Tidak ditemukan transaksi DEVICE dengan Qty &gt; 0 pada filter aktif ini.</p>
-                </div>
-              </article>
-
-              <!-- Row 5: Attach Rate & Value (with Expandable VAS Brand Breakdown) -->
-              <article class="chart-card col-span-12">
-                <div class="chart-card-head">
-                  <div>
-                    <h3 class="chart-title">Attach Rate (AR) &amp; Value</h3>
-                    <p class="chart-subtitle">Rasio Qty ACC &amp; VAS terhadap Qty DEVICE (klik Insurance / Provider untuk detail brand)</p>
+                  <div id="empty-s1-ar" class="empty-state" hidden>
+                    <p class="empty-state-title">Belum ada data Attach Rate</p>
+                    <p class="empty-state-desc">Tidak terdapat penjualan DEVICE, ACC, atau VAS pada filter ini.</p>
                   </div>
-                  <span id="ar-device-basis" class="ar-meta-badge tabular-nums">Basis DEVICE: 0 unit</span>
-                </div>
-                <div id="ar-table-container" class="ar-table-wrap">
-                  <table class="ar-table">
-                    <thead>
-                      <tr>
-                        <th>Kategori / Brand</th>
-                        <th class="num">Qty</th>
-                        <th class="num">AR %</th>
-                        <th>Proporsi</th>
-                        <th class="num">Value (IDR)</th>
-                      </tr>
-                    </thead>
-                    <tbody id="ar-tbody"></tbody>
-                  </table>
-                </div>
-                <div id="empty-s1-ar" class="empty-state" hidden>
-                  <p class="empty-state-title">Belum ada data Attach Rate</p>
-                  <p class="empty-state-desc">Tidak terdapat penjualan DEVICE, ACC, atau VAS pada filter ini.</p>
-                </div>
-              </article>
+                </article>
+              </div>
             </div>
 
             <div class="export-footer">
