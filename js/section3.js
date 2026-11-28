@@ -40,7 +40,7 @@
       label: 'Building Block',
       btnId: 's3-tab-bblock',
       panelId: 's3-panel-bblock',
-      hint: 'Menampilkan papan SKU 2 berstok untuk menutup kekurangan target brand'
+      hint: 'Menampilkan kombinasi forecast top 5 type SKU 2 berstok per brand yang kekurangan target'
     }
   };
 
@@ -956,11 +956,11 @@
 
     if (footnoteEl) {
       if (bricks.length && bbData.cappedBlockCount > 0) {
-        footnoteEl.textContent = 'Aturan stok: ' + bbData.cappedBlockCount + ' SKU 2 dibatasi stok tersedia (stok < rata-rata qty jual 3 bln). Basis SKU 2 DEVICE; brand yang targetnya sudah tercapai tidak ditampilkan.';
+        footnoteEl.textContent = 'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target. ' + bbData.cappedBlockCount + ' SKU 2 dibatasi stok tersedia (stok < rata-rata qty 3 bln); brand tercapai tidak ditampilkan.';
       } else if (bricks.length) {
-        footnoteEl.textContent = 'Seluruh blok SKU 2 memiliki stok mencukupi (>= rata-rata jual 3 bulan sebelumnya). Brand yang targetnya sudah tercapai tidak ditampilkan.';
+        footnoteEl.textContent = 'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target; seluruh blok memiliki stok mencukupi (>= rata-rata qty 3 bln). Brand tercapai tidak ditampilkan.';
       } else {
-        footnoteEl.textContent = 'Hanya SKU 2 DEVICE dengan stok > 0 dari sheet Stock dan brand yang masih kekurangan target yang dihitung.';
+        footnoteEl.textContent = 'Kombinasi forecast mengambil hingga top 5 type SKU 2 DEVICE berstok (> 0) per brand yang masih kekurangan target.';
       }
     }
 
@@ -1018,7 +1018,7 @@
           var lines = [
             '<strong>' + cfg.escapeHtml(d.sku2) + '</strong>',
             swatch + 'Brand: <b>' + cfg.escapeHtml(d.brand) + '</b>' + (d.cat2 ? ' (' + cfg.escapeHtml(d.cat2) + ')' : ''),
-            'Kontribusi Net: <b>' + cfg.formatIDR(d.contrib) + '</b>'
+            'Kontribusi Forecast: <b>' + cfg.formatIDR(d.contrib) + '</b>'
           ];
           if (d.isStockCapped) {
             lines.push('Rata-rata Net 3 bln: ' + cfg.formatIDR(d.avgNet3m) + ' <i>(dibatasi stok)</i>');

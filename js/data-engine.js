@@ -1537,7 +1537,8 @@
       }
     }
 
-    // 5. Per-brand candidate sorting, stock capping, and greedy deficit-covering selection
+    // 5. Per-brand candidate sorting, stock capping, and top-5 forecast combination selection (no early-stop)
+    var TOP_N_PER_BRAND = 5;
     var salesCandidates = Object.values(sales3mMap);
     var brandSummaries = [];
     var allBricks = [];
@@ -1585,11 +1586,11 @@
         return b.avgNet3m - a.avgNet3m || b.stock - a.stock || a.sku2.localeCompare(b.sku2, 'id');
       });
 
+      var pickLimit = Math.min(brandCands.length, TOP_N_PER_BRAND);
       var cumContrib = 0;
       var pickedCount = 0;
       var brandCappedCount = 0;
-      for (var pi = 0; pi < brandCands.length; pi++) {
-        if (cumContrib >= db.deficit) break;
+      for (var pi = 0; pi < pickLimit; pi++) {
         var item = brandCands[pi];
         cumContrib += item.contrib;
         pickedCount++;
@@ -1648,6 +1649,7 @@
       totalContrib: totalContrib,
       overallCoveragePct: totalDeficit > 0 ? (totalContrib / totalDeficit) * 100 : 0,
       cappedBlockCount: cappedBlockCount,
+      topNPerBrand: TOP_N_PER_BRAND,
       emptyReason: emptyReason
     };
   }
