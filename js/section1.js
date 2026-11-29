@@ -2134,7 +2134,7 @@
         value: Math.max(0, s.value),
         rawNet: s.value,
         sharePct: s.sharePct,
-        selected: s.isSelected,
+        selected: false,
         itemStyle: {
           color: color,
           opacity: hasSelection && !s.isSelected ? 0.34 : 1,
@@ -2204,8 +2204,8 @@
           minAngle: 0,
           minShowLabelAngle: 0,
           avoidLabelOverlap: true,
-          selectedMode: 'single',
-          selectedOffset: 7,
+          selectedMode: false,
+          selectedOffset: 0,
           itemStyle: {
             borderRadius: 4
           },
