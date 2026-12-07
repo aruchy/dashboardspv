@@ -468,7 +468,14 @@
       };
     });
 
-    // Chart 3: Average by Day of Week (DEVICE only, Mon..Sun across ALL calendar occurrences in selected months)
+    // Chart 3: Average by Day of Week (DEVICE only, Mon..Sun).
+    // Divisor fix 2026-12-07 (Pak Andri): occurrences count only days covered
+    // by data for the selected store, not the full calendar month. A partial
+    // month used to divide by 4-5 occurrences per weekday including future
+    // days with zero sales, so averages came out far too low and a weekday
+    // with no elapsed day yet showed Rp 0 (e.g. Dec 1-6 of 31 days: Monday
+    // had 0 occurrences in data but was divided by 4). Same cap-by-max-data
+    // rule as computeWindowDaysForPeriod() for runrate.
     var dowBuckets = [];
     for (var wi2 = 0; wi2 < 7; wi2++) {
       dowBuckets.push({
@@ -481,10 +488,19 @@
         avgQty: 0
       });
     }
+    var dowMaxDay = 0; // m*100+d of the latest day with sales in this store/period
+    for (var dk in selectedDayMap) {
+      var dp = dk.split('|');
+      var dv = Number(dp[0]) * 100 + Number(dp[1]);
+      if (dv > dowMaxDay) dowMaxDay = dv;
+    }
     for (var mi2 = 0; mi2 < selectedMonths.length; mi2++) {
       var m2 = selectedMonths[mi2];
       var dCount2 = daysInMonthUTC(year, m2);
       for (var day2 = 1; day2 <= dCount2; day2++) {
+        // Skip days after the last day covered by data: future days of a
+        // partial month must not dilute the average.
+        if (dowMaxDay > 0 && (m2 * 100 + day2) > dowMaxDay) continue;
         var utcDay = new Date(Date.UTC(year, m2 - 1, day2)).getUTCDay();
         var monIdx = (utcDay + 6) % 7;
         var sDay2 = selectedDayMap[m2 + '|' + day2];
