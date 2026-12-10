@@ -7,8 +7,8 @@
 
   var SPVDash = (root.SPVDash = root.SPVDash || {});
 
-  // Default password: "ciks2026"
-  // To change, run: node -e "console.log(require('crypto').createHash('sha256').update('NEW_PASS').digest('hex'))"
+  // Password gate hash only; never write the plaintext password in source.
+  // To change: hash the new password with SHA-256 and replace the value below.
   var PASSWORD_SHA256 = '31ab2ec18fd065d7f51c5c065a3d773aa106120b9a45edd48ce78176d450eb18';
   var SESSION_STORAGE_KEY = 'spv_dash_unlocked_v1';
   var THEME_STORAGE_KEY = 'spv_dash_theme_v2';
