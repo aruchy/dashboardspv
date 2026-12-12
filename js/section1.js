@@ -3257,15 +3257,9 @@
       h.push('<div class="' + classes.join(' ') + '" role="gridcell" title="' +
         escapeAttr(titleParts.join(' | ')) + '" data-dt-day="' + cell.day + '">' +
         '<div class="s1-dt-cell-head">' +
-        '<span class="s1-dt-date">' + cell.day +
-        (cell.isHoliday ? '<span class="s1-dt-hol-dot" aria-hidden="true"></span>' : '') +
-        '</span>' +
+        '<span class="s1-dt-date">' + cell.day + '</span>' +
         '<span class="s1-dt-target tabular-nums">' + compactNoRp(cell.target) + '</span>' +
         '</div>' +
-        (cell.isHoliday
-          ? '<span class="s1-dt-hol-badge" title="' + escapeAttr('Hari libur: ' + cell.holidayName) + '">' +
-            escapeAttr(shortHolidayName(cell.holidayName)) + '</span>'
-          : '') +
         (cell.isFuture && dt.isTargetReached
           ? '<span class="s1-dt-reached">Tercapai</span>'
           : '') +
