@@ -3643,7 +3643,7 @@
           z: 3,
           symbol: 'circle',
           symbolSize: 7,
-          lineStyle: { width: 1.8, color: th.accentEmerald },
+          lineStyle: { width: 1.2, color: th.isDark ? 'rgba(255,255,255,0.85)' : 'rgba(17,24,39,0.65)' },
           itemStyle: { color: th.accentEmerald, borderColor: th.cardBgSolid, borderWidth: 1.5 },
           label: {
             show: true,
