@@ -3491,7 +3491,15 @@
       xLabels.push(w.label + (w.isRunning ? ' (berjalan)' : ''));
       targetData.push(w.target);
       actualData.push(w.actual);
-      achData.push(w.hasElapsed ? w.achPct : null);
+      // Rev30: achievement tier colors - green >90, yellow >80, red otherwise.
+      var achVal = w.hasElapsed ? w.achPct : null;
+      var achColor = achVal == null ? th.accentEmerald
+        : achVal > 90 ? '#22c55e' : achVal > 80 ? '#eab308' : '#ef4444';
+      achData.push(achVal == null ? null : {
+        value: achVal,
+        itemStyle: { color: achColor, borderColor: th.cardBgSolid, borderWidth: 1.5 },
+        label: { color: achColor }
+      });
       if (w.hasElapsed && w.achPct != null && w.achPct > achMax) achMax = w.achPct;
     }
     var achAxisMax = achMax > 0 ? Math.max(100, Math.ceil(achMax / 25) * 25) : 100;
@@ -3499,7 +3507,7 @@
     chart.setOption({
       animationDuration: 240,
       animationEasing: 'cubicOut',
-      grid: { left: 10, right: 14, top: 34, bottom: 26, containLabel: true },
+      grid: { left: 10, right: 14, top: 46, bottom: 26, containLabel: true },
       legend: {
         top: 0,
         right: 4,
@@ -3640,14 +3648,15 @@
           label: {
             show: true,
             position: 'top',
-            distance: 6,
+            distance: 8,
             color: th.accentEmerald,
             fontWeight: 800,
-            fontSize: 9.5,
+            fontSize: 10,
             formatter: function (p) {
               return p.value == null ? '' : cfg.formatPct(p.value);
             }
           },
+          labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
           tooltip: { show: false },
           connectNulls: false,
           data: achData
