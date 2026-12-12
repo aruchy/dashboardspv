@@ -18,7 +18,12 @@
     expandedVas: {
       insurance: false,
       provider: false
-    }
+    },
+    // Rev22: compare period (Trend tab only)
+    compareEnabled: true,
+    compareYear: null,
+    compareMonth: null,
+    compareTouched: false // true once the user picks year/month manually
   };
 
   var VALID_TABS = ['store', 'brand', 'trend', 'attach'];
@@ -26,7 +31,7 @@
   var TAB_CHART_IDS = {
     store: ['chart-s1-ach', 'chart-s1-pie'],
     brand: ['chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap'],
-    trend: ['chart-s1-daily', 'chart-s1-monthly', 'chart-s1-dow', 'chart-s1-radar'],
+    trend: ['chart-s1-daily', 'chart-s1-monthly', 'chart-s1-week', 'chart-s1-dow', 'chart-s1-radar'],
     attach: []
   };
 
@@ -134,7 +139,148 @@
     }
     state.store = targetStore;
 
+    syncComparePeriod(dataset);
     renderHeatmapBrandPills();
+  }
+
+  /* Rev22: compare period state (Trend tab). Default = previous calendar month
+     of the latest selected primary month, crossing year boundaries. Falls back
+     to the earliest available month of that year when the month is not in the
+     dataset, and to the latest available month before the primary year when the
+     target year is absent. Until the user touches the filter it auto-follows
+     the primary period; afterwards the manual choice is preserved. */
+  function prevYmOf(year, month) {
+    var m = month - 1;
+    var y = year;
+    if (m <= 0) {
+      m = 12;
+      y -= 1;
+    }
+    return { y: y, m: m };
+  }
+
+  function latestMonthOfSelection(months, fallbackMonth) {
+    var arr = Array.isArray(months) ? months.slice() : [];
+    if (!arr.length) return fallbackMonth;
+    arr.sort(function (a, b) { return a - b; });
+    return arr[arr.length - 1];
+  }
+
+  function resolveCompareTarget(dataset, primaryYear, primaryMonth) {
+    var meta = dataset.meta || {};
+    var years = (meta.years || []).slice();
+    var monthsByYear = meta.monthsByYear || {};
+    var target = prevYmOf(primaryYear, primaryMonth);
+    var monthsOfYear = monthsByYear[target.y] || [];
+
+    if (monthsOfYear.indexOf(target.m) !== -1) {
+      return { year: target.y, month: target.m };
+    }
+    if (monthsOfYear.length) {
+      // Month not in dataset but the year exists: keep a valid month so the
+      // engine can resolve it (empty series) instead of a broken select.
+      return { year: target.y, month: monthsOfYear[0] };
+    }
+
+    var before = years.filter(function (y) { return y < primaryYear; }).sort(function (a, b) { return a - b; });
+    if (before.length) {
+      var fallbackYear = before[before.length - 1];
+      var fallbackMonths = monthsByYear[fallbackYear] || [];
+      if (fallbackMonths.length) {
+        return { year: fallbackYear, month: fallbackMonths[fallbackMonths.length - 1] };
+      }
+    }
+    var sortedYears = years.slice().sort(function (a, b) { return a - b; });
+    var anyYear = sortedYears.length ? sortedYears[sortedYears.length - 1] : primaryYear;
+    var anyMonths = monthsByYear[anyYear] || [];
+    return {
+      year: anyYear,
+      month: anyMonths.length ? anyMonths[anyMonths.length - 1] : target.m
+    };
+  }
+
+  function syncComparePeriod(dataset) {
+    if (!dataset || !dataset.meta || !state.year) return;
+    if (!state.compareTouched || state.compareYear == null || state.compareMonth == null) {
+      var primaryMonth = latestMonthOfSelection(state.months, (dataset.meta.monthsByYear[state.year] || [1])[0]);
+      var target = resolveCompareTarget(dataset, state.year, primaryMonth);
+      state.compareYear = target.year;
+      state.compareMonth = target.month;
+    }
+    renderCompareControls(dataset);
+  }
+
+  function renderCompareControls(dataset) {
+    var cfg = SPVDash.Config;
+    var bar = document.getElementById('s1-compare-bar');
+    var yearSel = document.getElementById('s1-compare-year');
+    var monthSel = document.getElementById('s1-compare-month');
+    var toggleBtn = document.getElementById('s1-compare-toggle');
+    var noteEl = document.getElementById('s1-compare-note');
+    if (!yearSel || !monthSel) return;
+
+    var meta = (dataset && dataset.meta) || {};
+    var years = (meta.years || []).slice().sort(function (a, b) { return a - b; });
+    var monthsByYear = meta.monthsByYear || {};
+
+    if (!years.length || !state.compareYear) {
+      yearSel.innerHTML = '';
+      monthSel.innerHTML = '';
+      yearSel.disabled = true;
+      monthSel.disabled = true;
+      if (noteEl) noteEl.textContent = '';
+      return;
+    }
+
+    if (years.indexOf(state.compareYear) === -1) {
+      state.compareYear = years[years.length - 1];
+    }
+
+    var yearOpts = years.map(function (y) {
+      return '<option value="' + y + '"' + (y === state.compareYear ? ' selected' : '') + '>' + y + '</option>';
+    }).join('');
+    if (yearSel.innerHTML !== yearOpts) yearSel.innerHTML = yearOpts;
+    yearSel.value = String(state.compareYear);
+
+    var monthList = monthsByYear[state.compareYear] || [];
+    if (!monthList.length) {
+      yearSel.disabled = !state.compareEnabled;
+      monthSel.innerHTML = '<option value="">Tidak tersedia</option>';
+      monthSel.disabled = true;
+      if (noteEl) noteEl.textContent = '';
+      syncCompareToggleUi(bar, toggleBtn);
+      return;
+    }
+    if (monthList.indexOf(state.compareMonth) === -1) {
+      state.compareMonth = monthList[0];
+    }
+    var monthOpts = monthList.map(function (m) {
+      var label = cfg.MONTH_FULL_ID[m - 1] || cfg.MONTH_NAMES_ID[m - 1];
+      return '<option value="' + m + '"' + (m === state.compareMonth ? ' selected' : '') + '>' +
+        cfg.escapeHtml(label) + '</option>';
+    }).join('');
+    if (monthSel.innerHTML !== monthOpts) monthSel.innerHTML = monthOpts;
+    monthSel.value = String(state.compareMonth);
+    yearSel.disabled = !state.compareEnabled;
+    monthSel.disabled = !state.compareEnabled;
+
+    if (noteEl) {
+      if (!state.compareEnabled) {
+        noteEl.textContent = 'Perbandingan nonaktif';
+      } else {
+        noteEl.textContent = 'vs ' + cfg.formatMonthYear(state.compareYear, state.compareMonth);
+      }
+    }
+    syncCompareToggleUi(bar, toggleBtn);
+  }
+
+  function syncCompareToggleUi(bar, toggleBtn) {
+    if (bar) bar.setAttribute('data-compare-on', state.compareEnabled ? 'true' : 'false');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', state.compareEnabled ? 'true' : 'false');
+      toggleBtn.classList.toggle('is-active', !state.compareEnabled);
+      toggleBtn.textContent = state.compareEnabled ? 'Tanpa pembanding' : 'Aktifkan pembanding';
+    }
   }
 
   function renderHeatmapBrandPills() {
@@ -760,12 +906,14 @@
   }
 
   // Revision Item 7: Sales Monthly Trend + MoM Growth %
-  function renderMonthlyTrendChart(monthlyTrend) {
+  function renderMonthlyTrendChart(monthlyTrend, compare) {
     var cfg = SPVDash.Config;
     var th = cfg.getChartTheme();
     var dom = document.getElementById('chart-s1-monthly');
     var emptyEl = document.getElementById('empty-s1-monthly');
     var badgeEl = document.getElementById('s1-monthly-mom-badge');
+    // Rev22: one extra trailing bar for the compare month (primary untouched).
+    var cmp = compare && compare.net != null ? compare : null;
 
     if (!monthlyTrend || !monthlyTrend.length) {
       SPVDash.Exporter.disposeChart('chart-s1-monthly');
@@ -804,6 +952,7 @@
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-monthly');
 
     var nets = monthlyTrend.map(function (r) { return r.net; });
+    if (cmp) nets = nets.concat([cmp.net]);
     var maxNet = Math.max.apply(null, nets.concat([0]));
     var minNet = Math.min.apply(null, nets.concat([0]));
     var netSpan = Math.max(1, maxNet - minNet);
@@ -815,6 +964,9 @@
       if (monthlyTrend[mi].momPct != null && Number.isFinite(monthlyTrend[mi].momPct)) {
         momVals.push(monthlyTrend[mi].momPct);
       }
+    }
+    if (cmp && cmp.momPct != null && Number.isFinite(cmp.momPct)) {
+      momVals.push(cmp.momPct);
     }
     var momMin = -10;
     var momMax = 10;
@@ -847,6 +999,38 @@
         ]
     };
 
+    // Compare bar: distinct but muted (violet token, no new colors).
+    var compareGradient = verticalGradient(
+      hexToRgba(th.accentViolet, 0.92),
+      hexToRgba(th.accentViolet, th.isDark ? 0.28 : 0.34)
+    );
+
+    var primaryLatest = monthlyTrend[monthlyTrend.length - 1];
+    var xLabels = monthlyTrend.map(function (r) { return r.label; });
+    var barSeriesData = monthlyTrend.map(function (r) {
+      return {
+        value: r.net,
+        rowMeta: r,
+        label: r.net < 0 ? { position: 'bottom' } : { position: 'top' }
+      };
+    });
+    var momSeriesData = monthlyTrend.map(function (r) {
+      if (r.momPct == null) return { value: null };
+      return { value: Number(r.momPct.toFixed(1)) };
+    });
+    var compareBarSeriesData = monthlyTrend.map(function () { return { value: null }; });
+    if (cmp) {
+      xLabels.push(cmp.label + '*' + (String(cmp.year) === String(primaryLatest.year) ? '' : '\n' + cmp.year));
+      barSeriesData.push({ value: null });
+      compareBarSeriesData.push({
+        value: cmp.net,
+        compareMeta: cmp,
+        label: cmp.net < 0 ? { position: 'bottom' } : { position: 'top' }
+      });
+      // MoM line stays primary-only; compare MoM is already labelled on its bar.
+      momSeriesData.push({ value: null });
+    }
+
     chart.setOption({
       animationDuration: 260,
       animationEasing: 'cubicOut',
@@ -857,7 +1041,9 @@
         itemWidth: 14,
         itemHeight: 8,
         textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        data: ['Total Net', 'MoM Growth %']
+        data: cmp
+          ? ['Total Net', 'MoM Growth %', cmp.legendLabel]
+          : ['Total Net', 'MoM Growth %']
       },
       tooltip: {
         trigger: 'axis',
@@ -866,7 +1052,25 @@
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
         formatter: function (params) {
           if (!params || !params.length) return '';
-          var row = monthlyTrend[params[0].dataIndex];
+          var idx = params[0].dataIndex;
+          if (cmp && idx === monthlyTrend.length) {
+            var momCmp = cmp.momPct != null
+              ? '<b>' + cfg.formatSignedPct(cmp.momPct) + '</b> (' + cfg.formatIDR(cmp.net - cmp.prevNet) + ')'
+              : 'Tidak ada data bulan sebelumnya';
+            var vsPrimary = cmp.vsPrimaryPct != null
+              ? '<b>' + cfg.formatSignedPct(cmp.vsPrimaryPct) + '</b> (' +
+                cfg.formatIDR(cmp.net - cmp.primaryLatestNet) + ')'
+              : 'Tidak dapat dihitung';
+            return [
+              '<strong>' + cfg.escapeHtml(cmp.fullLabel) + ' (pembanding)</strong>',
+              'Total Net: <b>' + cfg.formatIDR(cmp.net) + '</b>',
+              'MoM vs ' + cfg.escapeHtml(cmp.prevLabel) + ': ' + momCmp,
+              'Bulan sebelumnya: ' + (cmp.prevNet != null ? cfg.formatIDR(cmp.prevNet) : '-'),
+              'Selisih vs ' + cfg.escapeHtml(primaryLatest.fullLabel) + ': ' + vsPrimary
+            ].join('<br/>');
+          }
+          var row = monthlyTrend[idx];
+          if (!row) return '';
           var momStr = row.momPct != null
             ? '<b>' + cfg.formatSignedPct(row.momPct) + '</b> (' + cfg.formatIDR(row.net - row.prevNet) + ')'
             : 'Tidak ada data bulan sebelumnya';
@@ -882,7 +1086,7 @@
       xAxis: {
         type: 'category',
         splitLine: { show: false },
-        data: monthlyTrend.map(function (r) { return r.label; }),
+        data: xLabels,
         axisLine: { lineStyle: { color: th.axisLine } },
         axisTick: { show: false },
         axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 600, fontSize: 11 }
@@ -925,7 +1129,15 @@
             distance: 6,
             formatter: function (p) {
               var meta = p.data && p.data.rowMeta ? p.data.rowMeta : null;
+              var cmpMeta = p.data && p.data.compareMeta ? p.data.compareMeta : null;
               var netTxt = compactNoRp(p.value);
+              if (cmpMeta) {
+                var cmpTag = cmpMeta.momPct == null ? null : (cmpMeta.momPct >= 0 ? 'pos' : 'neg');
+                var cmpMomStr = cmpTag
+                  ? '{' + cmpTag + '|' + cfg.formatSignedPct(cmpMeta.momPct) + '}\n'
+                  : '';
+                return cmpMomStr + '{cmp|' + netTxt + '}';
+              }
               if (!meta || meta.momPct == null) {
                 return '{net|' + netTxt + '}';
               }
@@ -935,17 +1147,47 @@
             rich: {
               pos: { fontSize: 10, fontWeight: 800, color: th.accentEmerald, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
               neg: { fontSize: 10, fontWeight: 800, color: th.accentRose, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-              net: { fontSize: 10, fontWeight: 700, color: th.textPrimary, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+              net: { fontSize: 10, fontWeight: 700, color: th.textPrimary, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              cmp: { fontSize: 10, fontWeight: 700, color: th.accentViolet, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' }
             }
           },
-          data: monthlyTrend.map(function (r) {
-            return {
-              value: r.net,
-              rowMeta: r,
-              label: r.net < 0 ? { position: 'bottom' } : { position: 'top' }
-            };
-          })
+          data: barSeriesData
         },
+        ...(cmp ? [{
+          name: cmp.legendLabel,
+          type: 'bar',
+          yAxisIndex: 0,
+          barMaxWidth: 46,
+          barGap: '-100%',
+          itemStyle: {
+            borderRadius: [12, 12, 0, 0],
+            color: compareGradient,
+            borderColor: th.accentViolet,
+            borderWidth: 1,
+            opacity: 0.92
+          },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            formatter: function (p) {
+              var cmpMeta = p.data && p.data.compareMeta ? p.data.compareMeta : null;
+              if (!cmpMeta) return '';
+              var netTxt = compactNoRp(p.value);
+              var cmpTag = cmpMeta.momPct == null ? null : (cmpMeta.momPct >= 0 ? 'pos' : 'neg');
+              var cmpMomStr = cmpTag
+                ? '{' + cmpTag + '|' + cfg.formatSignedPct(cmpMeta.momPct) + '}\n'
+                : '';
+              return cmpMomStr + '{cmp|' + netTxt + '}';
+            },
+            rich: {
+              pos: { fontSize: 10, fontWeight: 800, color: th.accentEmerald, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              neg: { fontSize: 10, fontWeight: 800, color: th.accentRose, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              cmp: { fontSize: 10, fontWeight: 700, color: th.accentViolet, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
+          },
+          data: compareBarSeriesData
+        }] : []),
         {
           name: 'MoM Growth %',
           type: 'line',
@@ -983,13 +1225,26 @@
             itemStyle: { opacity: 0.85 }
           },
           label: { show: false },
-          data: monthlyTrend.map(function (r) {
-            if (r.momPct == null) return { value: null };
-            return { value: Number(r.momPct.toFixed(1)) };
-          })
+          data: momSeriesData
         }
       ]
     }, true);
+  }
+
+  function latestSelectedMonth() {
+    var arr = Array.isArray(state.months) ? state.months.slice() : [];
+    if (!arr.length) return 1;
+    arr.sort(function (a, b) { return a - b; });
+    return arr[arr.length - 1];
+  }
+
+  function primaryMonthsRangeLabel() {
+    var cfg = SPVDash.Config;
+    var arr = (Array.isArray(state.months) ? state.months.slice() : []).sort(function (a, b) { return a - b; });
+    if (arr.length < 2) return cfg.formatMonthYear(state.year, arr[0] || latestSelectedMonth());
+    var first = cfg.MONTH_NAMES_ID[arr[0] - 1] || arr[0];
+    var last = cfg.MONTH_NAMES_ID[arr[arr.length - 1] - 1] || arr[arr.length - 1];
+    return first + ' s/d ' + last + ' ' + state.year + ' (' + arr.length + ' bln)';
   }
 
   function renderDowSummary(dowSummary, hasAny) {
@@ -1021,12 +1276,13 @@
     setCard('overall', dowSummary.overall);
   }
 
-  function renderChart3DayOfWeek(dowBuckets, dowSummary) {
+  function renderChart3DayOfWeek(dowBuckets, dowSummary, compare) {
     var cfg = SPVDash.Config;
     var th = cfg.getChartTheme();
     var dom = document.getElementById('chart-s1-dow');
     var emptyEl = document.getElementById('empty-s1-dow');
     var isQty = state.dowMetric === 'qty';
+    var cmpDow = compare && compare.dayOfWeek ? compare : null;
 
     var hasAny = dowBuckets.some(function (b) { return b.totalValue !== 0 || b.totalQty !== 0; });
     renderDowSummary(dowSummary, hasAny);
@@ -1042,10 +1298,80 @@
     emptyEl.hidden = true;
     var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-dow');
 
+    // Primary label mirrors the existing subtitle wording (DEVICE only).
+    var primaryLegend = state.months.length > 1
+      ? primaryMonthsRangeLabel()
+      : cfg.formatMonthYear(state.year, latestSelectedMonth());
+
+    var primarySeries = {
+      name: primaryLegend,
+      type: 'bar',
+      barMaxWidth: 38,
+      itemStyle: {
+        borderRadius: [10, 10, 0, 0],
+        color: verticalGradient(
+          isQty ? th.accentCyan : th.accentEmerald,
+          hexToRgba(isQty ? th.accentCyan : th.accentEmerald, th.isDark ? 0.34 : 0.42)
+        )
+      },
+      label: {
+        show: true,
+        position: 'top',
+        color: th.textPrimary,
+        fontWeight: 700,
+        fontSize: 10.5,
+        formatter: function (p) {
+          return isQty ? cfg.formatNum(p.value, 1) : cfg.formatCompactIDR(p.value);
+        }
+      },
+      data: dowBuckets.map(function (b) { return isQty ? b.avgQty : b.avgValue; })
+    };
+
+    var dowSeries = [primarySeries];
+    if (cmpDow) {
+      dowSeries.push({
+        name: cmpDow.legendLabel,
+        type: 'bar',
+        barMaxWidth: 38,
+        itemStyle: {
+          borderRadius: [10, 10, 0, 0],
+          color: verticalGradient(
+            hexToRgba(th.accentViolet, 0.92),
+            hexToRgba(th.accentViolet, th.isDark ? 0.24 : 0.32)
+          )
+        },
+        label: {
+          show: true,
+          position: 'top',
+          color: th.accentViolet,
+          fontWeight: 700,
+          fontSize: 10,
+          formatter: function (p) {
+            if (p.value == null) return '';
+            return isQty ? cfg.formatNum(p.value, 1) : cfg.formatCompactIDR(p.value);
+          }
+        },
+        data: cmpDow.dayOfWeek.map(function (b) {
+          if (!cmpDow.hasData) return null;
+          return isQty ? b.avgQty : b.avgValue;
+        })
+      });
+    }
+
     chart.setOption({
       animationDuration: 240,
       animationEasing: 'cubicOut',
       grid: { left: 10, right: 10, top: 32, bottom: 26, containLabel: true },
+      legend: cmpDow
+        ? {
+          top: 0,
+          right: 4,
+          itemWidth: 14,
+          itemHeight: 8,
+          textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+          data: [primaryLegend, cmpDow.legendLabel]
+        }
+        : { show: false },
       tooltip: {
         trigger: 'axis',
         backgroundColor: th.tooltipBg,
@@ -1053,12 +1379,25 @@
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
         axisPointer: { type: 'shadow' },
         formatter: function (params) {
-          var b = dowBuckets[params[0].dataIndex];
-          return [
-            '<strong>' + cfg.escapeHtml(b.fullLabel) + '</strong> (' + b.occurrences + 'x dalam periode ini, DEVICE saja)',
-            'Rata-rata Value (DEVICE): <b>' + cfg.formatIDR(b.avgValue) + '</b>',
-            'Rata-rata Qty (DEVICE): <b>' + cfg.formatNum(b.avgQty, 2) + ' unit</b>'
-          ].join('<br/>');
+          var idx = params && params.length ? params[0].dataIndex : 0;
+          var b = dowBuckets[idx];
+          var lines = [
+            '<strong>' + cfg.escapeHtml(b.fullLabel) + '</strong> (DEVICE saja)',
+            '<span style="opacity:.75">' + cfg.escapeHtml(primaryLegend) + '</span>',
+            '&nbsp;Rata-rata Value: <b>' + cfg.formatIDR(b.avgValue) + '</b>',
+            '&nbsp;Rata-rata Qty: <b>' + cfg.formatNum(b.avgQty, 2) + ' unit</b>',
+            '&nbsp;Total: ' + cfg.formatIDR(b.totalValue) + ' | ' + cfg.formatNum(b.totalQty, 2) +
+              ' unit | ' + b.occurrences + ' hari'
+          ];
+          if (cmpDow) {
+            var cb = cmpDow.dayOfWeek[idx];
+            lines.push('<span style="opacity:.75">' + cfg.escapeHtml(cmpDow.legendLabel) + '</span>');
+            lines.push('&nbsp;Rata-rata Value: <b>' + cfg.formatIDR(cb.avgValue) + '</b>');
+            lines.push('&nbsp;Rata-rata Qty: <b>' + cfg.formatNum(cb.avgQty, 2) + ' unit</b>');
+            lines.push('&nbsp;Total: ' + cfg.formatIDR(cb.totalValue) + ' | ' + cfg.formatNum(cb.totalQty, 2) +
+              ' unit | ' + cb.occurrences + ' hari');
+          }
+          return lines.join('<br/>');
         }
       },
       xAxis: {
@@ -1077,28 +1416,219 @@
         axisTick: { show: false },
         axisLabel: { show: false }
       },
-      series: [{
+      series: dowSeries
+    }, true);
+  }
+
+  // Rev22: Sales by Week - Total Net per Mon-Sun week inside the latest
+  // primary month, with the compare month aligned by week index (Minggu 1 vs
+  // Minggu 1, ...; missing index = null).
+  function renderWeeklySalesChart(weeklySales, compare) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-week');
+    var emptyEl = document.getElementById('empty-s1-week');
+    var subEl = document.getElementById('s1-week-subtitle');
+    var badgeEl = document.getElementById('s1-week-badge');
+
+    if (!dom || !emptyEl) return;
+
+    if (!weeklySales || !weeklySales.buckets || !weeklySales.buckets.length) {
+      SPVDash.Exporter.disposeChart('chart-s1-week');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      if (badgeEl) badgeEl.hidden = true;
+      return;
+    }
+
+    var primaryLabel = weeklySales.fullLabel;
+    if (subEl) {
+      subEl.textContent = 'Total Net per minggu (Senin-Minggu) di dalam bulan ' + primaryLabel +
+        (weeklySales.isMultiMonth
+          ? ' - bulan terpilih terakhir dari ' + weeklySales.monthsLabel
+          : '') +
+        '. Minggu pertama/terakhir mengikuti batas bulan.';
+    }
+
+    var cmpWeek = compare && compare.weeklySales ? compare.weeklySales : null;
+    var hasPrimaryNet = weeklySales.buckets.some(function (b) { return b.net != null; });
+
+    if (!hasPrimaryNet) {
+      SPVDash.Exporter.disposeChart('chart-s1-week');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      if (badgeEl) badgeEl.hidden = true;
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+
+    if (badgeEl) {
+      if (weeklySales.latestDataDay > 0 && weeklySales.latestDataDay < weeklySales.totalDays) {
+        var running = weeklySales.buckets.filter(function (b) { return b.isRunning; })[0];
+        badgeEl.hidden = false;
+        badgeEl.className = 'pill-chip pill-chip--info tabular-nums';
+        badgeEl.textContent = 'Data s/d hari ke-' + weeklySales.latestDataDay + ' dari ' +
+          weeklySales.totalDays + (running ? ' | ' + running.label + ' berjalan' : '');
+      } else {
+        badgeEl.hidden = true;
+      }
+    }
+
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-week');
+
+    var weekCount = weeklySales.buckets.length;
+    var cmpByIndex = Object.create(null);
+    if (cmpWeek && cmpWeek.buckets) {
+      for (var ci = 0; ci < cmpWeek.buckets.length; ci++) {
+        cmpByIndex[cmpWeek.buckets[ci].index] = cmpWeek.buckets[ci];
+      }
+    }
+
+    var xLabels = [];
+    var primaryData = [];
+    var compareData = [];
+    for (var wi = 0; wi < weekCount; wi++) {
+      var pb = weeklySales.buckets[wi];
+      xLabels.push('Minggu ' + pb.index);
+      primaryData.push(pb.net);
+      var cb = cmpByIndex[pb.index];
+      compareData.push(cb && cb.net != null ? cb.net : null);
+    }
+
+    function diffPct(primaryNet, compareNet) {
+      if (primaryNet == null || compareNet == null || compareNet === 0) return null;
+      return ((primaryNet - compareNet) / Math.abs(compareNet)) * 100;
+    }
+
+    var series = [{
+      name: primaryLabel,
+      type: 'bar',
+      barMaxWidth: 34,
+      itemStyle: {
+        borderRadius: [10, 10, 0, 0],
+        color: verticalGradient(
+          th.isDark ? '#7CC0FF' : '#3B82F6',
+          hexToRgba(th.accentBlue, th.isDark ? 0.26 : 0.34)
+        )
+      },
+      label: {
+        show: true,
+        position: 'top',
+        distance: 6,
+        color: th.textPrimary,
+        fontWeight: 700,
+        fontSize: 10,
+        formatter: function (p) {
+          if (p.value == null) return '';
+          return compactNoRp(p.value);
+        }
+      },
+      data: primaryData
+    }];
+
+    if (cmpWeek && cmpWeek.hasData) {
+      series.push({
+        name: cmpWeek.fullLabel + ' (pembanding)',
         type: 'bar',
-        barMaxWidth: 38,
+        barMaxWidth: 34,
         itemStyle: {
           borderRadius: [10, 10, 0, 0],
           color: verticalGradient(
-            isQty ? th.accentCyan : th.accentEmerald,
-            hexToRgba(isQty ? th.accentCyan : th.accentEmerald, th.isDark ? 0.34 : 0.42)
+            hexToRgba(th.accentViolet, 0.92),
+            hexToRgba(th.accentViolet, th.isDark ? 0.24 : 0.32)
           )
         },
         label: {
           show: true,
           position: 'top',
-          color: th.textPrimary,
+          distance: 6,
+          color: th.accentViolet,
           fontWeight: 700,
-          fontSize: 10.5,
+          fontSize: 10,
           formatter: function (p) {
-            return isQty ? cfg.formatNum(p.value, 1) : cfg.formatCompactIDR(p.value);
+            if (p.value == null) return '';
+            return compactNoRp(p.value);
           }
         },
-        data: dowBuckets.map(function (b) { return isQty ? b.avgQty : b.avgValue; })
-      }]
+        data: compareData
+      });
+    }
+
+    chart.setOption({
+      animationDuration: 240,
+      animationEasing: 'cubicOut',
+      grid: { left: 10, right: 10, top: series.length > 1 ? 34 : 30, bottom: 26, containLabel: true },
+      legend: series.length > 1
+        ? {
+          top: 0,
+          right: 4,
+          itemWidth: 14,
+          itemHeight: 8,
+          textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+          data: series.map(function (s) { return s.name; })
+        }
+        : { show: false },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'shadow' },
+        formatter: function (params) {
+          var idx = params && params.length ? params[0].dataIndex : 0;
+          var pb2 = weeklySales.buckets[idx];
+          if (!pb2) return '';
+          var cb2 = cmpByIndex[pb2.index];
+          var pNet = pb2.net;
+          var cNet = cb2 && cb2.net != null ? cb2.net : null;
+          var dPct = diffPct(pNet, cNet);
+
+          var pRange = pb2.rangeLabel + (pb2.dayCount > 1 ? ' (' + pb2.dayCount + ' hari)' : ' (1 hari)');
+          var pNote = pb2.isRunning
+            ? ' - berjalan, ' + pb2.elapsedDayCount + ' dari ' + pb2.dayCount + ' hari'
+            : '';
+          var lines = [
+            '<strong>' + cfg.escapeHtml(pb2.label) + '</strong>',
+            '<span style="opacity:.75">' + cfg.escapeHtml(primaryLabel) + '</span>',
+            '&nbsp;' + cfg.escapeHtml(pRange) + cfg.escapeHtml(pNote),
+            '&nbsp;Total Net: ' + (pNet == null ? 'belum ada data' : '<b>' + cfg.formatIDR(pNet) + '</b>')
+          ];
+          if (cmpWeek && cmpWeek.hasData) {
+            lines.push('<span style="opacity:.75">' + cfg.escapeHtml(cmpWeek.fullLabel) + ' (pembanding)</span>');
+            if (cb2) {
+              var cRange = cb2.rangeLabel + (cb2.dayCount > 1 ? ' (' + cb2.dayCount + ' hari)' : ' (1 hari)');
+              var cNote = cb2.isRunning ? ' - berjalan, ' + cb2.elapsedDayCount + ' dari ' + cb2.dayCount + ' hari' : '';
+              lines.push('&nbsp;' + cfg.escapeHtml(cRange) + cfg.escapeHtml(cNote));
+              lines.push('&nbsp;Total Net: ' + (cNet == null ? 'belum ada data' : '<b>' + cfg.formatIDR(cNet) + '</b>'));
+            } else {
+              lines.push('&nbsp;Tidak ada minggu dengan indeks ini');
+            }
+            lines.push('Selisih: ' + (dPct == null
+              ? 'tidak dapat dihitung'
+              : '<b>' + cfg.formatSignedPct(dPct) + '</b> (' + cfg.formatIDR((pNet || 0) - (cNet || 0)) + ')'));
+          }
+          return lines.join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: xLabels,
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 600, fontSize: 11 }
+      },
+      yAxis: {
+        type: 'value',
+        show: false,
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false }
+      },
+      series: series
     }, true);
   }
 
@@ -2486,8 +3016,9 @@
       renderBrandHeatmapChart(data.brandHeatmap);
     } else if (active === 'trend') {
       renderChart2DailyTrend(data.dailyTrend);
-      renderMonthlyTrendChart(data.monthlyTrend);
-      renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary);
+      renderMonthlyTrendChart(data.monthlyTrend, data.compare);
+      renderWeeklySalesChart(data.weeklySales, data.compare);
+      renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary, data.compare);
       renderWeekdayAspRadar(data.weekdayAsp);
     } else if (active === 'attach') {
       renderChart4AttachRate(data.attachRate);
@@ -2604,6 +3135,49 @@
     var hmBrandsWrap = document.getElementById('s1-hm-brands');
     var tabList = document.getElementById('s1-cat-tablist');
     var exportBtn = document.getElementById('export-s1-btn');
+    var cmpYearSel = document.getElementById('s1-compare-year');
+    var cmpMonthSel = document.getElementById('s1-compare-month');
+    var cmpToggle = document.getElementById('s1-compare-toggle');
+
+    // Rev22: compare period filter (Trend tab). Any manual change marks the
+    // filter as touched so later primary-period changes no longer override it.
+    if (cmpYearSel) {
+      cmpYearSel.addEventListener('change', function () {
+        var nextYear = Number(cmpYearSel.value);
+        if (!Number.isInteger(nextYear) || nextYear === state.compareYear) return;
+        var monthsByYear = (currentDataset && currentDataset.meta && currentDataset.meta.monthsByYear) || {};
+        var months = monthsByYear[nextYear] || [];
+        state.compareYear = nextYear;
+        // Keep the month when available, otherwise the latest available month.
+        if (months.indexOf(state.compareMonth) === -1) {
+          state.compareMonth = months.length ? months[months.length - 1] : state.compareMonth;
+        }
+        state.compareTouched = true;
+        renderCompareControls(currentDataset);
+        updateAll();
+      });
+    }
+
+    if (cmpMonthSel) {
+      cmpMonthSel.addEventListener('change', function () {
+        var nextMonth = Number(cmpMonthSel.value);
+        if (!Number.isInteger(nextMonth) || nextMonth === state.compareMonth) return;
+        state.compareMonth = nextMonth;
+        state.compareTouched = true;
+        renderCompareControls(currentDataset);
+        updateAll();
+      });
+    }
+
+    if (cmpToggle) {
+      cmpToggle.addEventListener('click', function () {
+        state.compareEnabled = !state.compareEnabled;
+        var bar = document.getElementById('s1-compare-bar');
+        syncCompareToggleUi(bar, cmpToggle);
+        renderCompareControls(currentDataset);
+        updateAll();
+      });
+    }
 
     if (tabList) {
       tabList.addEventListener('click', function (ev) {
@@ -2684,7 +3258,7 @@
           dowBtns[j].setAttribute('aria-pressed', isAct ? 'true' : 'false');
         }
         if (lastSectionData) {
-          renderChart3DayOfWeek(lastSectionData.dayOfWeek, lastSectionData.dayOfWeekSummary);
+          renderChart3DayOfWeek(lastSectionData.dayOfWeek, lastSectionData.dayOfWeekSummary, lastSectionData.compare);
         }
       });
     }
@@ -2750,8 +3324,7 @@
     state.dailyHighlight = null;
     applyActiveTabUi();
     syncFromGlobalFilters(dataset, gf);
-    updateAll();
-  }
+    updateAll();  }
 
   function setGlobalFilters(gf) {
     if (!currentDataset) return;

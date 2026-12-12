@@ -1629,8 +1629,7 @@ a {
 .is-exporting .chart-card,
 .is-exporting .kpi-card,
 .is-exporting .spotlight-card,
-.is-exporting .dow-summary-card,
-.is-exporting .brand-legend-table-wrap,
+.is-exporting .dow-summary-card,.is-exporting .brand-legend-table-wrap,
 .is-exporting .monthly-summary-card,
 .is-exporting .weekly-narrative-card,
 .is-exporting .s1-cat-tablist,
@@ -3134,6 +3133,82 @@ a {
   color: var(--text-muted);
 }
 
+/* Rev22: Trend Sales compare period filter + Sales by Week */
+.chart-card--compare-bar {
+  padding: 12px 16px;
+}
+
+.compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.compare-bar-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.compare-bar-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.compare-bar-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.compare-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.compare-bar-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.compare-bar-field-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.compare-bar-select {
+  height: 34px;
+  min-width: 96px;
+  font-size: 0.8rem;
+}
+
+.compare-bar-select--year {
+  min-width: 84px;
+}
+
+.compare-bar-note {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.compare-bar[data-compare-on="false"] .compare-bar-item,
+.compare-bar[data-compare-on="false"] .compare-bar-note {
+  opacity: 0.45;
+}
+
+.chart-box--week {
+  height: 300px;
+}
+
 .data-table th.num,
 .data-table td.num {
   text-align: right;
@@ -4155,6 +4230,17 @@ a {
   .chart-box--treemap { height: 350px; }
   .chart-box--bblock { height: 380px; }
   .chart-box--radar { height: 300px; }
+  .chart-box--week { height: 280px; }
+
+  .compare-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .compare-bar-controls {
+    margin-left: 0;
+    width: 100%;
+  }
 
   .s3-bb-summary-grid {
     grid-template-columns: 1fr;
@@ -4835,6 +4921,30 @@ a {
 
               <!-- Tab Panel: Trend Sales (hidden by default) -->
               <div id="s1-panel-trend" class="charts-grid-s1 s1-cat-panel" role="tabpanel" aria-labelledby="s1-tab-trend" data-s1-panel="trend" hidden>
+                <!-- Rev22: Compare period filter (Trend tab only) -->
+                <article class="chart-card chart-card--compare-bar col-span-12">
+                  <div class="chart-card-head" style="margin-bottom:0;">
+                    <div class="compare-bar" id="s1-compare-bar" role="group" aria-labelledby="s1-compare-title" data-compare-on="true">
+                      <div class="compare-bar-label">
+                        <span class="compare-bar-title" id="s1-compare-title">Periode pembanding</span>
+                        <span class="compare-bar-hint">Membandingkan bulan terpilih terakhir dengan satu bulan kalender lain pada grafik Monthly, Sales by Week, dan Average by Day of Week.</span>
+                      </div>
+                      <div class="compare-bar-controls">
+                        <div class="compare-bar-item">
+                          <label for="s1-compare-year" class="compare-bar-field-label">Tahun</label>
+                          <select id="s1-compare-year" class="select compare-bar-select compare-bar-select--year" aria-label="Tahun periode pembanding"></select>
+                        </div>
+                        <div class="compare-bar-item">
+                          <label for="s1-compare-month" class="compare-bar-field-label">Bulan</label>
+                          <select id="s1-compare-month" class="select compare-bar-select" aria-label="Bulan periode pembanding"></select>
+                        </div>
+                        <button type="button" id="s1-compare-toggle" class="btn btn--secondary btn--sm" aria-pressed="true" aria-controls="s1-compare-year s1-compare-month">Tanpa pembanding</button>
+                        <span id="s1-compare-note" class="compare-bar-note" aria-live="polite"></span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
                 <!-- Row 2: Daily Sales Trend -->
                 <article class="chart-card col-span-12">
                   <div class="chart-card-head">
@@ -4915,6 +5025,22 @@ a {
                         </div>
                       </div>
                     </div>
+                  </div>
+                </article>
+
+                <!-- Row 3b (Rev22): Sales by Week (Mon-Sun weeks inside the latest primary month) -->
+                <article class="chart-card col-span-12">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Sales by Week</h3>
+                      <p class="chart-subtitle" id="s1-week-subtitle">Total Net per minggu (Senin-Minggu) di dalam bulan terpilih</p>
+                    </div>
+                    <span id="s1-week-badge" class="pill-chip pill-chip--info tabular-nums" hidden>-</span>
+                  </div>
+                  <div id="chart-s1-week" class="chart-box chart-box--week" data-chart-id="chart-s1-week"></div>
+                  <div id="empty-s1-week" class="empty-state" hidden>
+                    <p class="empty-state-title">Belum ada data mingguan</p>
+                    <p class="empty-state-desc">Tidak ada transaksi penjualan pada bulan dan toko terpilih.</p>
                   </div>
                 </article>
 

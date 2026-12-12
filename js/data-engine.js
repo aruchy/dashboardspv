@@ -35,6 +35,64 @@
     return -2;
   }
 
+  /* Rev22: period helpers shared by compare period + Sales by Week. */
+  function ymToObj(ym) {
+    return { y: Math.floor(ym / 100), m: ym % 100 };
+  }
+
+  function primaryPrevYm(ym) {
+    var o = ymToObj(ym);
+    var m = o.m - 1;
+    var y = o.y;
+    if (m <= 0) {
+      m = 12;
+      y -= 1;
+    }
+    return { y: y, m: m };
+  }
+
+  function monthSelectionLatest(months, fallbackMonth) {
+    var arr = Array.isArray(months) ? months.slice() : [];
+    if (!arr.length) return fallbackMonth;
+    arr.sort(function (a, b) { return a - b; });
+    return arr[arr.length - 1];
+  }
+
+  // Monday-Sunday weeks clipped to the month. Week 1 starts on day 1 (even when
+  // day 1 is not a Monday), every following week runs Mon-Sun, and the last
+  // week is clipped to the month end.
+  function buildMonthWeekBuckets(year, month) {
+    var totalDays = daysInMonthUTC(year, month);
+    var buckets = [];
+    var cursor = 1;
+    var index = 0;
+    while (cursor <= totalDays) {
+      var start = cursor;
+      var end;
+      if (index === 0) {
+        var offset = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7; // 0 = Monday
+        end = Math.min(totalDays, start + (6 - offset));
+      } else {
+        end = Math.min(totalDays, start + 6);
+      }
+      buckets.push({
+        index: index + 1,
+        label: 'Minggu ' + (index + 1),
+        startDay: start,
+        endDay: end,
+        dayCount: end - start + 1
+      });
+      cursor = end + 1;
+      index += 1;
+    }
+    return buckets;
+  }
+
+  function compareDayNet(mapObj, day) {
+    var entry = mapObj && mapObj[day];
+    return entry ? entry.net : 0;
+  }
+
   function getBrandIdByKey(dataset, brandKey) {
     if (!brandKey || brandKey === 'ALL') return -1;
     for (var i = 0; i < dataset.brandList.length; i++) {
@@ -137,7 +195,32 @@
 
     var storeKey = filters.store || 'ALL';
     var storeId = getStoreIdByKey(dataset, storeKey);
-    var hmBrand = filters.heatmapBrand && cfg.SEVEN_BRANDS.indexOf(filters.heatmapBrand) !== -1
+
+    // Rev22: compare period (Trend tab only). Its day map is filled inside the
+    // existing single pass over salesDaily below - no extra dataset pass.
+    var primaryMonth = monthSelectionLatest(selectedMonths, selectedMonths[0]);
+    var primaryLatestYm = year * 100 + primaryMonth;
+    var compareEnabledRaw = filters.compareEnabled;
+    var compareEnabled = compareEnabledRaw !== false && compareEnabledRaw !== 'false';
+    var compareYear = Number(filters.compareYear);
+    var compareMonth = Number(filters.compareMonth);
+    var datasetYears = dataset.meta.years || [];
+    if (!Number.isInteger(compareYear) || datasetYears.indexOf(compareYear) === -1) {
+      compareYear = primaryPrevYm(primaryLatestYm).y;
+    }
+    var compareMonthsOfYear = (dataset.meta.monthsByYear && dataset.meta.monthsByYear[compareYear]) || [];
+    if (compareMonthsOfYear.length) {
+      // Fallback when the requested month is not in the dataset: earliest
+      // available month of that year. Series then simply has no data.
+      if (compareMonthsOfYear.indexOf(compareMonth) === -1) {
+        compareMonth = compareMonthsOfYear[0];
+      }
+    } else if (!(compareMonth >= 1 && compareMonth <= 12)) {
+      compareMonth = primaryPrevYm(primaryLatestYm).m;
+    }
+    var compareYm = compareYear * 100 + compareMonth;
+    var hmBrand = filters.heatmapBrand
+      && cfg.SEVEN_BRANDS.indexOf(filters.heatmapBrand) !== -1
       ? filters.heatmapBrand
       : cfg.SEVEN_BRANDS[0];
     var hmBrandId = getBrandIdByKey(dataset, hmBrand);
@@ -148,12 +231,14 @@
     var minSalesYm = Infinity;
     var dailyLookup = Object.create(null); // "y|m|d" -> { net, qty, tx }
     var selectedDayMap = Object.create(null); // "m|d" -> { net, qty, tx, devNet, devQty }
+    var compareDayMap = Object.create(null); // day -> { net, devNet, devQty } (compare month)
     var monthlyAllLookup = Object.create(null); // "y|m" -> net (for selected store)
     var monthlyAllHasData = Object.create(null); // "y|m" -> true if any store had sales in that month
 
     var totalNet = 0;
     var deviceNet = 0;
     var deviceQty = 0;
+    var primaryLatestNetSum = 0; // net of the latest selected primary month (compare tooltip)
 
     // Single pass over salesDaily
     var salesDaily = dataset.salesDaily;
@@ -178,6 +263,9 @@
 
       var ymKey = ry + '|' + rm;
       monthlyAllLookup[ymKey] = (monthlyAllLookup[ymKey] || 0) + r[4];
+      if (ym === primaryLatestYm) {
+        primaryLatestNetSum += r[4];
+      }
 
       if (ry === year && monthSet[rm]) {
         var mk = rm + '|' + rd;
@@ -194,6 +282,17 @@
         totalNet += r[4];
         deviceQty += r[7];
         deviceNet += r[8];
+      }
+
+      if (ym === compareYm) {
+        var cDay = compareDayMap[rd];
+        if (!cDay) {
+          cDay = { net: 0, devNet: 0, devQty: 0 };
+          compareDayMap[rd] = cDay;
+        }
+        cDay.net += r[4];
+        cDay.devNet += r[8];
+        cDay.devQty += r[7];
       }
     }
 
@@ -540,6 +639,227 @@
       overall: summarizeDowRange([0, 1, 2, 3, 4, 5, 6])
     };
 
+    /* ---------------------------------------------------------------------
+       Rev22: Sales by Week (primary, always returned) + compare period
+       (Trend tab). Both reuse the DEVICE-only, cap-at-latest-data-day rule.
+       --------------------------------------------------------------------- */
+    function buildDowSeries(yearVal, monthVal, dayMap, maxDay) {
+      var buckets = [];
+      var bi;
+      for (bi = 0; bi < 7; bi++) {
+        buckets.push({
+          label: cfg.WEEKDAY_LABELS[bi],
+          fullLabel: cfg.WEEKDAY_FULL[bi],
+          occurrences: 0,
+          totalValue: 0,
+          totalQty: 0,
+          avgValue: 0,
+          avgQty: 0
+        });
+      }
+      var totalDays = maxDay > 0 ? Math.min(maxDay, daysInMonthUTC(yearVal, monthVal))
+        : daysInMonthUTC(yearVal, monthVal);
+      for (var dayVal = 1; dayVal <= totalDays; dayVal++) {
+        var utcDayVal = new Date(Date.UTC(yearVal, monthVal - 1, dayVal)).getUTCDay();
+        var idxVal = (utcDayVal + 6) % 7;
+        var entry = dayMap[dayVal];
+        buckets[idxVal].occurrences += 1;
+        if (entry) {
+          buckets[idxVal].totalValue += entry.devNet;
+          buckets[idxVal].totalQty += entry.devQty;
+        }
+      }
+      for (bi = 0; bi < 7; bi++) {
+        var occVal = buckets[bi].occurrences;
+        buckets[bi].avgValue = occVal > 0 ? buckets[bi].totalValue / occVal : 0;
+        buckets[bi].avgQty = occVal > 0 ? buckets[bi].totalQty / occVal : 0;
+      }
+      function sumRange(indices) {
+        var occSum = 0, valSum = 0, qtySum = 0;
+        for (var ii = 0; ii < indices.length; ii++) {
+          var bkt = buckets[indices[ii]];
+          occSum += bkt.occurrences;
+          valSum += bkt.totalValue;
+          qtySum += bkt.totalQty;
+        }
+        return {
+          occurrences: occSum,
+          totalValue: valSum,
+          totalQty: qtySum,
+          avgValue: occSum > 0 ? valSum / occSum : 0,
+          avgQty: occSum > 0 ? qtySum / occSum : 0
+        };
+      }
+      return {
+        buckets: buckets,
+        summary: {
+          weekday: sumRange([0, 1, 2, 3]),
+          weekend: sumRange([4, 5, 6]),
+          overall: sumRange([0, 1, 2, 3, 4, 5, 6])
+        },
+        maxDay: maxDay,
+        totalDays: totalDays,
+        hasData: maxDay > 0
+      };
+    }
+
+    // Sales by Week: latest selected primary month only, Total Net, Mon-Sun
+    // weeks clipped to the month. Days after the latest data day are not
+    // zero: a fully future week is null and a running week sums elapsed days.
+    var weekTotalDays = daysInMonthUTC(year, primaryMonth);
+    var weekMaxDay = 0;
+    for (var wdk in selectedDayMap) {
+      var wdp = wdk.split('|');
+      if (Number(wdp[0]) !== primaryMonth) continue;
+      var wdv = Number(wdp[1]);
+      if (wdv > weekMaxDay) weekMaxDay = wdv;
+    }
+    var weekBuckets = buildMonthWeekBuckets(year, primaryMonth).map(function (wb) {
+      var start = wb.startDay;
+      var end = wb.endDay;
+      var label = wb.label;
+      var startLabel = start + '-' + end + ' ' + (cfg.MONTH_NAMES_ID[primaryMonth - 1] || primaryMonth);
+      if (weekMaxDay <= 0 || start > weekMaxDay) {
+        return {
+          index: wb.index,
+          label: label,
+          startDay: start,
+          endDay: end,
+          dayCount: wb.dayCount,
+          net: null,
+          elapsedDayCount: 0,
+          isRunning: false,
+          hasElapsed: false,
+          rangeLabel: startLabel
+        };
+      }
+      var elapsedEnd = Math.min(end, weekMaxDay);
+      var sum = 0;
+      // Elapsed days without transactions count as 0 (selectedDayMap is "m|d").
+      for (var sd = start; sd <= elapsedEnd; sd++) {
+        sum += compareDayNet(selectedDayMap, primaryMonth + '|' + sd);
+      }
+      return {
+        index: wb.index,
+        label: label,
+        startDay: start,
+        endDay: end,
+        dayCount: wb.dayCount,
+        net: sum,
+        elapsedDayCount: elapsedEnd - start + 1,
+        isRunning: weekMaxDay >= start && weekMaxDay < end,
+        hasElapsed: true,
+        rangeLabel: startLabel
+      };
+    });
+    var weeklySales = {
+      year: year,
+      month: primaryMonth,
+      label: cfg.MONTH_NAMES_ID[primaryMonth - 1] || String(primaryMonth),
+      fullLabel: cfg.formatMonthYear(year, primaryMonth),
+      isMultiMonth: selectedMonths.length > 1,
+      monthsLabel: cfg.formatSelectedMonthsLabel(year, selectedMonths),
+      latestDataDay: weekMaxDay,
+      totalDays: weekTotalDays,
+      hasData: weekMaxDay > 0,
+      buckets: weekBuckets
+    };
+
+    var compare = null;
+    if (compareEnabled) {
+      var compareFullLabel = cfg.formatMonthYear(compareYear, compareMonth);
+      var compareMonthLabel = cfg.MONTH_NAMES_ID[compareMonth - 1] || String(compareMonth);
+      var compareHasData = Boolean(monthlyAllHasData[compareYear + '|' + compareMonth]);
+      var compareNet = compareHasData ? (monthlyAllLookup[compareYear + '|' + compareMonth] || 0) : null;
+      var comparePrev = primaryPrevYm(compareYm);
+      var compareHasPrev = Boolean(monthlyAllHasData[comparePrev.y + '|' + comparePrev.m]);
+      var comparePrevNet = compareHasPrev ? (monthlyAllLookup[comparePrev.y + '|' + comparePrev.m] || 0) : null;
+      var compareMomPct = (compareNet != null && comparePrevNet != null && comparePrevNet !== 0)
+        ? ((compareNet - comparePrevNet) / Math.abs(comparePrevNet)) * 100
+        : null;
+
+      var compareDowMaxDay = 0;
+      for (var cdk in compareDayMap) {
+        var cdv = Number(cdk);
+        if (cdv > compareDowMaxDay) compareDowMaxDay = cdv;
+      }
+      var compareDow = buildDowSeries(compareYear, compareMonth, compareDayMap, compareDowMaxDay);
+
+      var primaryLatestNet = primaryLatestNetSum;
+      var compareVsPrimaryPct = (compareNet != null && primaryLatestNet !== 0)
+        ? ((compareNet - primaryLatestNet) / Math.abs(primaryLatestNet)) * 100
+        : null;
+
+      var compareWeekTotalDays = daysInMonthUTC(compareYear, compareMonth);
+      var compareWeekBuckets = buildMonthWeekBuckets(compareYear, compareMonth).map(function (cb) {
+        var cStart = cb.startDay;
+        var cEnd = cb.endDay;
+        var cStartLabel = cStart + '-' + cEnd + ' ' + compareMonthLabel;
+        if (compareDowMaxDay <= 0 || cStart > compareDowMaxDay) {
+          return {
+            index: cb.index,
+            label: cb.label,
+            startDay: cStart,
+            endDay: cEnd,
+            dayCount: cb.dayCount,
+            net: null,
+            elapsedDayCount: 0,
+            isRunning: false,
+            hasElapsed: false,
+            rangeLabel: cStartLabel
+          };
+        }
+        var cElapsedEnd = Math.min(cEnd, compareDowMaxDay);
+        var cSum = 0;
+        for (var csd = cStart; csd <= cElapsedEnd; csd++) {
+          cSum += compareDayNet(compareDayMap, csd);
+        }
+        return {
+          index: cb.index,
+          label: cb.label,
+          startDay: cStart,
+          endDay: cEnd,
+          dayCount: cb.dayCount,
+          net: cSum,
+          elapsedDayCount: cElapsedEnd - cStart + 1,
+          isRunning: compareDowMaxDay >= cStart && compareDowMaxDay < cEnd,
+          hasElapsed: true,
+          rangeLabel: cStartLabel
+        };
+      });
+
+      compare = {
+        year: compareYear,
+        month: compareMonth,
+        label: compareMonthLabel,
+        fullLabel: compareFullLabel,
+        legendLabel: compareFullLabel + ' (pembanding)',
+        hasData: compareHasData,
+        net: compareNet,
+        prevYear: comparePrev.y,
+        prevMonth: comparePrev.m,
+        prevLabel: cfg.formatMonthYear(comparePrev.y, comparePrev.m),
+        prevNet: comparePrevNet,
+        momPct: compareMomPct,
+        primaryLatestYm: primaryLatestYm,
+        primaryLatestNet: primaryLatestNet,
+        vsPrimaryPct: compareVsPrimaryPct,
+        latestDataDay: compareDowMaxDay,
+        totalDays: compareWeekTotalDays,
+        dayOfWeek: compareDow.buckets,
+        dayOfWeekSummary: compareDow.summary,
+        weeklySales: {
+          year: compareYear,
+          month: compareMonth,
+          fullLabel: compareFullLabel,
+          latestDataDay: compareDowMaxDay,
+          totalDays: compareWeekTotalDays,
+          hasData: compareDowMaxDay > 0,
+          buckets: compareWeekBuckets
+        }
+      };
+    }
+
     var radarDays = [];
     var maxAsp = 0;
     var hasRadarData = false;
@@ -839,6 +1159,8 @@
         lowestDay: lowestDay
       },
       monthlyTrend: monthlyTrend,
+      weeklySales: weeklySales,
+      compare: compare,
       dayOfWeek: dowBuckets,
       dayOfWeekSummary: dayOfWeekSummary,
       weekdayAsp: {
