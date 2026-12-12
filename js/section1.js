@@ -778,9 +778,27 @@
         }
     ];
     if (targetHasValues) {
+      // Rev28: highlight the gap where actual touches/passes the target line.
+      // Stacked invisible base (min of actual/target) + diff fill on top, so
+      // only the actual-above-target region is shaded. Silent, no legend/tooltip.
+      var gapBase = [], gapDiff = [];
+      for (var gi = 0; gi < targetCurve.length; gi++) {
+        var gAct = dailyTrend.seriesA[gi], gTgt = targetCurve[gi];
+        if (gAct == null || gAct <= 0 || gTgt == null) { gapBase.push(null); gapDiff.push(null); }
+        else { gapBase.push(Math.min(gAct, gTgt)); gapDiff.push(Math.max(gAct - gTgt, 0)); }
+      }
+      dailySeries.splice(2, 0,
+        { name: '__gapBase', type: 'line', stack: 'targetGap', smooth: 0.45, showSymbol: false,
+          symbol: 'none', silent: true, z: 1, tooltip: { show: false },
+          lineStyle: { width: 0, opacity: 0 }, areaStyle: { opacity: 0 }, data: gapBase },
+        { name: '__gapFill', type: 'line', stack: 'targetGap', smooth: 0.45, showSymbol: false,
+          symbol: 'none', silent: true, z: 1, tooltip: { show: false },
+          lineStyle: { width: 0, opacity: 0 },
+          areaStyle: { color: th.isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.30)' },
+          data: gapDiff });
       // index 1 = Aktual Harian line, so the target overlay follows it.
       // Rev27: target line styled like Aktual Harian, solid red.
-      dailySeries.splice(2, 0, {
+      dailySeries.splice(4, 0, {
         name: 'Target Harian',
         type: 'line',
         smooth: 0.45,
@@ -799,8 +817,8 @@
           color: {
             type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
             colorStops: th.isDark
-              ? [{ offset: 0, color: 'rgba(239, 68, 68, 0.20)' }, { offset: 1, color: 'rgba(239, 68, 68, 0)' }]
-              : [{ offset: 0, color: 'rgba(220, 38, 38, 0.14)' }, { offset: 1, color: 'rgba(220, 38, 38, 0)' }]
+              ? [{ offset: 0, color: 'rgba(239, 68, 68, 0.08)' }, { offset: 1, color: 'rgba(239, 68, 68, 0)' }]
+              : [{ offset: 0, color: 'rgba(220, 38, 38, 0.06)' }, { offset: 1, color: 'rgba(220, 38, 38, 0)' }]
           }
         },
         data: targetCurve
@@ -848,6 +866,7 @@
             var pr = params[i];
             if (pr.seriesName === 'Sorotan Ekstrem') continue;
             if (pr.seriesName === 'Target Harian') continue;
+            if (pr.seriesName === '__gapBase' || pr.seriesName === '__gapFill') continue;
             var val = pr.data && typeof pr.data === 'object' && 'value' in pr.data ? pr.data.value : pr.value;
             var valStr = val == null ? 'Tidak ada data' : cfg.formatIDR(val);
             lines.push(pr.marker + ' ' + cfg.escapeHtml(pr.seriesName) + ': <b>' + valStr + '</b>');
