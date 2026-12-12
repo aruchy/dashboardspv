@@ -42,7 +42,7 @@
       label: 'Building Block',
       btnId: 's3-tab-bblock',
       panelId: 's3-panel-bblock',
-      hint: 'Menampilkan kombinasi forecast top 5 type SKU 2 berstok (basis 90 hari sebelumnya) disesuaikan ke kekurangan target per brand'
+      hint: 'Menampilkan kombinasi forecast SKU 2 berstok disesuaikan ke kekurangan target per brand (All Brands: top 5 per brand; satu brand: top 10 kontribusi DEVICE periode terpilih)'
     }
   };
 
@@ -1039,7 +1039,9 @@
     if (footnoteEl) {
       if (bricks.length) {
         var noteParts = [
-          'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target (basis penjualan 90 hari sebelumnya); diskalakan ke kekurangan jika dasar melebihi kekurangan (toleransi +/-5% Target), tanpa skala naik jika dasar di bawah kekurangan.'
+          bbData.isMonobrand
+            ? 'Mode satu brand (' + (bbData.brandKey || 'brand terpilih') + '): kandidat adalah ' + cfg.formatNum(bbData.topN) + ' SKU 2 kontribusi Net DEVICE terbesar pada periode terpilih (tahun, bulan, dan toko mengikuti Filter Global) yang masih berstok (> 0); qty forecast memakai rata-rata penjualan 90 hari sebelumnya dan diskalakan ke kekurangan target bila dasar melebihi kekurangan (toleransi +/-5% Target), tanpa skala naik bila dasar di bawah kekurangan.'
+            : 'Kombinasi forecast top 5 type SKU 2 DEVICE berstok per brand kurang target (basis penjualan 90 hari sebelumnya); diskalakan ke kekurangan jika dasar melebihi kekurangan (toleransi +/-5% Target), tanpa skala naik jika dasar di bawah kekurangan.'
         ];
         if (bbData.scaledBrandCount > 0) {
           noteParts.push(bbData.scaledBrandCount + ' brand disesuaikan proporsional.');
@@ -1050,7 +1052,9 @@
         noteParts.push('Brand tercapai tidak ditampilkan.');
         footnoteEl.textContent = noteParts.join(' ');
       } else {
-        footnoteEl.textContent = 'Kombinasi forecast mengambil hingga top 5 type SKU 2 DEVICE berstok (> 0) berdasarkan penjualan 90 hari sebelumnya per brand yang masih kekurangan target.';
+        footnoteEl.textContent = bbData && bbData.isMonobrand
+          ? 'Mode satu brand (' + ((bbData && bbData.brandKey) || 'brand terpilih') + '): mengambil hingga ' + cfg.formatNum((bbData && bbData.topN) || 10) + ' SKU 2 DEVICE dengan kontribusi Net terbesar pada periode terpilih (tahun, bulan, dan toko mengikuti Filter Global) yang masih berstok (> 0).'
+          : 'Kombinasi forecast mengambil hingga top 5 type SKU 2 DEVICE berstok (> 0) berdasarkan penjualan 90 hari sebelumnya per brand yang masih kekurangan target.';
       }
     }
 
@@ -1327,9 +1331,11 @@
       hintEl.textContent = TAB_META[active].hint;
     }
 
-    var isBblock = active === 'bblock';
-    if (brandFilterField) brandFilterField.hidden = isBblock;
-    if (mobileFilterBtn) mobileFilterBtn.hidden = isBblock;
+    /* Rev23 Fix C2 (R1): kontrol brand Section 3 tampil di KEDUA tab (Stock & Building Block)
+       dengan state yang sama (state.brand), supaya mode satu brand bisa langsung dipilih dari
+       tab Building Block. Toggle filter mobile ikut tampil karena field brand ada di dalamnya. */
+    if (brandFilterField) brandFilterField.hidden = false;
+    if (mobileFilterBtn) mobileFilterBtn.hidden = false;
   }
 
   function renderActiveTabContent() {
@@ -1422,10 +1428,8 @@
     }
     var active = normalizeTabKey(state.activeTab);
     var tabLabel = TAB_META[active].label;
-    if (active === 'bblock') {
-      return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) +
-        ' | Toko: ' + storeLabel + ' | Tab: ' + tabLabel;
-    }
+    /* Rev23 Fix C2 (R1): brandLabel selalu dicetak, termasuk pada tab Building Block,
+       karena kontrol brand kini aktif di kedua tab. */
     var brandLabel = state.brand === 'ALL' ? 'All Brands' : state.brand;
     return 'Periode: ' + cfg.formatSelectedMonthsLabel(state.year, state.months) +
       ' | Brand: ' + brandLabel + ' | Toko: ' + storeLabel + ' | Tab: ' + tabLabel;
@@ -1470,6 +1474,7 @@
     if (brSel) {
       brSel.addEventListener('change', function () {
         state.brand = brSel.value;
+        applyActiveTabUi();
         updateAll();
       });
     }

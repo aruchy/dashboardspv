@@ -1125,6 +1125,10 @@
       }
     }
 
+    // Rev23: Daily Target helper - built once per query, reused by the
+    // buildDailyTarget() call in the return object below.
+    var taskDayLookupBuilt = buildTaskSalesDayLookup(dataset, year, primaryMonth);
+
     return {
       selectedMonths: selectedMonths,
       hasSalesData: hasAnyTx || totalNet !== 0 || deviceQty !== 0,
@@ -1211,7 +1215,370 @@
       brandAchievement: {
         hasTargetForPeriod: hasTargetForPeriod,
         rows: brandAchievementRows
+      },
+      // Rev23: Daily Target (Section 1 "Daily Target" sub-tab). Latest selected
+      // primary month only; prior months are read from dataset.salesDaily and,
+      // when the parser kept them, from the Task raw-sales rows.
+      dailyTarget: buildDailyTarget(dataset, filters, {
+        year: year,
+        primaryMonth: primaryMonth,
+        storeId: storeId,
+        selectedDayMap: selectedDayMap,
+        taskDayLookup: taskDayLookupBuilt,
+        hasTaskLookup: Object.keys(taskDayLookupBuilt).length > 0
+      })
+    };
+  }
+
+  // Rev23: defensive scan of the Task raw-sales rows kept by the parser.
+  // Returns "y|m|d|storeId" -> Total Net for the requested year+month only.
+  // Guarded so dashboards running on an older parser/IndexedDB cache simply
+  // report no prior-month sales cells instead of throwing.
+  function buildTaskSalesDayLookup(dataset, year, month) {
+    var lookup = Object.create(null);
+    var ar = dataset.salesDailyRaw;
+    if (!ar || !ar.length) return lookup;
+    for (var i = 0; i < ar.length; i++) {
+      var r = ar[i];
+      if (!r || r.length < 6) continue;
+      var key = r[0] + '|' + r[1] + '|' + r[2] + '|' + r[3];
+      lookup[key] = (lookup[key] || 0) + (Number(r[5]) || 0);
+    }
+    return lookup;
+  }
+
+  /* ------------------------------------------------------------------------
+     Rev23: Daily Target (Section 1 "Daily Target" sub-tab)
+     Monthly target = Total Target for the LATEST selected primary year+month
+     (Target sheet, store filter applies; All Stores = sum of targeted stores).
+     It is split across days of that month with weights from the historical
+     Total Net contribution of the PRIOR months of the same store selection,
+     combining day-of-week and day-of-month patterns:
+     weight(day) = mean(total net of the same weekday over prior months)
+                 + mean(total net of the same day-of-month over prior months).
+     Negative historical days are clamped to 0, so they never pull a weight
+     below zero (they are not treated as a counterweight either).
+     Weights are normalised so daily targets sum EXACTLY to the monthly target;
+     the rounding remainder goes to the last day of the month.
+     Fallbacks: weekday-only (day-of-month signal all zero), day-of-month-only
+     (weekday signal all zero), uniform (no usable history at all).
+     ------------------------------------------------------------------------ */
+  function buildDailyTarget(dataset, filters, ctx) {
+    var cfg = getConfig();
+    var year = ctx.year;
+    var month = ctx.primaryMonth;
+    var storeId = ctx.storeId;
+    var selectedDayMap = ctx.selectedDayMap;
+    var daysInMonth = daysInMonthUTC(year, month);
+
+    var monthTarget = 0;
+    var targetedStoreCount = 0;
+    for (var ti = 0; ti < dataset.targets.length; ti++) {
+      var tg = dataset.targets[ti];
+      if (tg.year !== year || tg.month !== month) continue;
+      if (storeId !== -1 && tg.storeId !== storeId) continue;
+      var tgVal = Number(tg.totalTarget) || 0;
+      if (tgVal > 0) targetedStoreCount += 1;
+      monthTarget += tgVal;
+    }
+
+    var storeName = 'All Stores';
+    if (storeId >= 0 && dataset.storeList[storeId]) {
+      storeName = dataset.storeList[storeId].name;
+    }
+    var fullLabel = cfg.formatMonthYear(year, month);
+
+    // Elapsed-day rule (same as the DOW divisor fix): a day counts as elapsed
+    // when it is covered by data for this store/month, capped at "today" when
+    // the month is the current calendar month.
+    var latestDataDay = 0;
+    for (var dk in selectedDayMap) {
+      var dp = dk.split('|');
+      if (Number(dp[0]) !== month) continue;
+      var dNum = Number(dp[1]);
+      if (dNum > latestDataDay) latestDataDay = dNum;
+    }
+    var now = (filters && filters._nowDate instanceof Date) ? filters._nowDate : new Date();
+    var isCurrentMonth = (now.getFullYear() === year) && (now.getMonth() + 1 === month);
+    if (isCurrentMonth) {
+      latestDataDay = Math.min(latestDataDay, Math.max(1, now.getDate()));
+    }
+    latestDataDay = Math.min(latestDataDay, daysInMonth);
+    var hasElapsed = latestDataDay > 0;
+
+    // Historical Total Net cells (latest day covered by data, per store, per
+    // month) for every month BEFORE the target month in the dataset.
+    var monthLatestDay = Object.create(null); // "y|m" -> { latest, stores:{} }
+    var targetYm = year * 100 + month;
+    var salesDaily = dataset.salesDaily || [];
+    for (var si = 0; si < salesDaily.length; si++) {
+      var sr = salesDaily[si];
+      var sYm = sr[0] * 100 + sr[1];
+      if (sYm >= targetYm) continue;
+      var mKey = sr[0] + '|' + sr[1];
+      var mSlot = monthLatestDay[mKey];
+      if (!mSlot) {
+        mSlot = { latest: 0, stores: Object.create(null) };
+        monthLatestDay[mKey] = mSlot;
       }
+      // Stores with a history month that is complete on paper (>= 28 days).
+      // Partially loaded months cannot be judged per store, so they fall back
+      // to the blended lookup instead of silently reading zeros.
+      if (sr[2] >= 28) mSlot.stores[sr[3]] = true;
+      if (sr[2] > mSlot.latest) mSlot.latest = sr[2];
+    }
+    var hasScopedStore = storeId !== -1 && storeId !== -2;
+    var hasTaskLookup = Boolean(ctx.hasTaskLookup);
+
+    // The Task raw-sales rows currently only carry the target month (the parser
+    // trims them to one month). They are therefore used for the elapsed days of
+    // the month itself; prior months prefer the same dailyLookup that feeds the
+    // Daily Trend card so both views always agree.
+    // Fallback day lookup for prior months (only used when the Task raw-sales
+    // rows are absent). dailyLookup inside getSection1Data blends every store,
+    // so it is never used as the primary source for a specific store selection.
+    var fallbackMonthLookup = Object.create(null);
+    for (var fi = 0; fi < salesDaily.length; fi++) {
+      var fr = salesDaily[fi];
+      if (fr[0] * 100 + fr[1] >= targetYm) continue;
+      var fKey = fr[0] + '|' + fr[1] + '|' + fr[2];
+      fallbackMonthLookup[fKey] = (fallbackMonthLookup[fKey] || 0) + fr[4];
+    }
+
+    // Class index: 0..6 = Monday..Sunday. Within a class a raw cell stores
+    // { net, cnt } with cnt = historical days accumulated to that class.
+    var dowTotals = [];
+    var domTotals = [];
+    for (var ci = 0; ci < 7; ci++) dowTotals.push({ net: 0, cnt: 0 });
+    for (var di = 0; di < 31; di++) domTotals.push({ net: 0, cnt: 0 });
+
+    var priorMonthsUsed = 0;
+    var priorDayCellsUsed = 0;
+
+    function sweepMonth(y, m) {
+      var mDays = daysInMonthUTC(y, m);
+      var latest = 0;
+      var storeLookup = null;
+      var storeSlots = Object.create(null);
+      var dm = y + '|' + m;
+      var isTargetMonth = (y === year && m === month);
+      var scopedPrior = false;
+      if (isTargetMonth) {
+        latest = latestDataDay;
+        storeLookup = selectedDayMap;
+      } else if (monthLatestDay[dm]) {
+        latest = Math.min(monthLatestDay[dm].latest, mDays);
+        storeSlots = monthLatestDay[dm].stores;
+        scopedPrior = hasScopedStore && Boolean(storeSlots[storeId]);
+      }
+      if (!(latest > 0)) return 0;
+      // Task raw-sales rows (same Total Net basis) are used for prior months only
+      // when they really cover the selected store, otherwise the shared
+      // dailyLookup keeps Daily Trend and Daily Target consistent.
+      var useTaskCells = !isTargetMonth && hasTaskLookup && scopedPrior;
+      var cells = 0;
+      for (var d = 1; d <= Math.min(latest, mDays); d++) {
+        var netD = 0;
+        var hasStoreCell = hasScopedStore
+          ? Boolean(storeSlots[storeId])
+          : true;
+        if (storeLookup) {
+          var dayEntry = storeLookup[m + '|' + d];
+          netD = dayEntry ? dayEntry.net : 0;
+        } else if (hasStoreCell && useTaskCells) {
+          netD = ctx.taskDayLookup[y + '|' + m + '|' + d + '|' + storeId] || 0;
+        } else if (hasStoreCell) {
+          // Prior months read the same blended dailyLookup as the Daily Trend card.
+          var fbKey = y + '|' + m + '|' + d;
+          netD = fallbackMonthLookup[fbKey] || 0;
+        }
+        if (netD < 0) netD = 0; // clamp: negatives never pull a weight down
+        var dowIdx = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+        dowTotals[dowIdx].net += netD;
+        dowTotals[dowIdx].cnt += 1;
+        domTotals[d - 1].net += netD;
+        domTotals[d - 1].cnt += 1;
+        cells += 1;
+      }
+      return cells;
+    }
+
+    // (a) Prior months of the selected year, then prior months of earlier years.
+    var scanYears = [year];
+    var datasetYears = (dataset.meta && dataset.meta.years) || [];
+    var earlierYears = [];
+    for (var yi = 0; yi < datasetYears.length; yi++) {
+      if (datasetYears[yi] < year) earlierYears.push(datasetYears[yi]);
+    }
+    earlierYears.sort(function (a, b) { return b - a; });
+    for (var eyi = 0; eyi < earlierYears.length; eyi++) scanYears.push(earlierYears[eyi]);
+
+    for (var syi = 0; syi < scanYears.length; syi++) {
+      var scanYear = scanYears[syi];
+      for (var sm = 12; sm >= 1; sm--) {
+        if (scanYear * 100 + sm >= targetYm) continue;
+        var cntCells = sweepMonth(scanYear, sm);
+        if (cntCells > 0) {
+          if (scanYear === year) priorMonthsUsed += 1;
+          priorDayCellsUsed += cntCells;
+        }
+      }
+    }
+
+    var dowMean = dowTotals.map(function (t) { return t.cnt > 0 ? t.net / t.cnt : 0; });
+    var domMean = domTotals.map(function (t) { return t.cnt > 0 ? t.net / t.cnt : 0; });
+
+    var dowWeightSum = 0;
+    for (var dwi = 0; dwi < 7; dwi++) dowWeightSum += dowMean[dwi];
+    var domWeightSum = 0;
+    for (var dfi = 0; dfi < 31; dfi++) domWeightSum += domMean[dfi];
+
+    var rawWeights = [];
+    var method = 'uniform';
+    var methodLabel = 'bobot seragam';
+    var totalWeight = 0;
+    var wIdx;
+    for (var wd = 1; wd <= daysInMonth; wd++) {
+      var dowW = (new Date(Date.UTC(year, month - 1, wd)).getUTCDay() + 6) % 7;
+      var domW = wd - 1;
+      var w = 0;
+      if (dowWeightSum > 0 && domWeightSum > 0) {
+        w = dowMean[dowW] + domMean[domW];
+        method = 'combined';
+      } else if (dowWeightSum > 0) {
+        w = dowMean[dowW];
+        method = 'weekday';
+      } else if (domWeightSum > 0) {
+        w = domMean[domW];
+        method = 'dayofmonth';
+      } else {
+        // No class has usable history: keep a positive seed so the cell is not
+        // blank; the method below then downgrades to 'uniform' and overwrites
+        // every weight with 1 anyway.
+        w = 1;
+      }
+      if (!(w > 0)) w = 0;
+      rawWeights.push(w);
+      totalWeight += w;
+    }
+
+    if (method === 'combined') {
+      methodLabel = 'bobot gabungan pola hari (Senin-Minggu) dan pola tanggal dari ' +
+        (priorMonthsUsed > 0 ? priorMonthsUsed + ' bulan sebelumnya' : 'bulan-bulan historis') +
+        (priorDayCellsUsed > 0 ? ' (' + priorDayCellsUsed + ' hari data)' : '');
+    } else if (method === 'weekday') {
+      methodLabel = 'bobot pola hari saja (data tanggal historis tidak mencukupi)';
+    } else if (method === 'dayofmonth') {
+      methodLabel = 'bobot pola tanggal saja (data hari historis tidak mencukupi)';
+    }
+
+    if (!(totalWeight > 0)) {
+      method = 'uniform';
+      methodLabel = 'bobot seragam (historis belum tersedia atau seluruhnya nol)';
+      for (wIdx = 0; wIdx < daysInMonth; wIdx++) rawWeights[wIdx] = 1;
+      totalWeight = daysInMonth;
+    }
+
+    var monthTargetRounded = Math.round(monthTarget);
+    var cells2 = [];
+    var allocatedSum = 0;
+    var targetSum = 0;
+    var actualMtd = 0;
+    var elapsedTargetSum = 0;
+    var dowLabelOf = function (dayNum) {
+      return cfg.WEEKDAY_FULL[(new Date(Date.UTC(year, month - 1, dayNum)).getUTCDay() + 6) % 7];
+    };
+    var todayDay = (isCurrentMonth && now.getFullYear() === year && now.getMonth() + 1 === month)
+      ? now.getDate() : null;
+
+    for (var cd = 1; cd <= daysInMonth; cd++) {
+      var dayTarget;
+      if (cd === daysInMonth) {
+        dayTarget = monthTargetRounded - targetSum; // remainder -> last day
+      } else {
+        dayTarget = Math.round((monthTargetRounded * rawWeights[cd - 1]) / totalWeight);
+      }
+      targetSum += dayTarget;
+
+      var dayEntry2 = selectedDayMap[month + '|' + cd];
+      var actualDay = dayEntry2 ? dayEntry2.net : 0;
+      var isElapsed = hasElapsed && cd <= latestDataDay;
+      var actualVal = isElapsed ? actualDay : null;
+      var achPct = (isElapsed && dayTarget > 0) ? (actualDay / dayTarget) * 100 : null;
+      if (isElapsed) {
+        actualMtd += actualDay;
+        elapsedTargetSum += dayTarget;
+        allocatedSum += dayTarget;
+      }
+      cells2.push({
+        day: cd,
+        dowIndex: (new Date(Date.UTC(year, month - 1, cd)).getUTCDay() + 6) % 7,
+        dowLabel: dowLabelOf(cd),
+        weight: rawWeights[cd - 1],
+        target: dayTarget,
+        targetRaw: (monthTarget * rawWeights[cd - 1]) / totalWeight,
+        isElapsed: isElapsed,
+        isFuture: !isElapsed,
+        isToday: todayDay === cd,
+        actual: actualVal,
+        achPct: achPct,
+        hasTx: Boolean(dayEntry2 && dayEntry2.tx > 0)
+      });
+    }
+
+    // Leading blanks so day 1 lands on its Monday-first weekday column.
+    var leadingBlanks = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+    var trailingBlanks = (7 - ((leadingBlanks + daysInMonth) % 7)) % 7;
+    var weeks = [];
+    var cursor = 0;
+    while (cursor < cells2.length) {
+      weeks.push(cells2.slice(cursor, cursor + 7));
+      cursor += 7;
+    }
+
+    var hasHistory = method === 'combined' || method === 'weekday' || method === 'dayofmonth';
+    var fallbackNote = '';
+    if (method === 'weekday') {
+      fallbackNote = 'Data tanggal historis belum mencukupi, sehingga target harian hanya dibobot pola hari (Senin-Minggu) dari data yang tersedia.';
+    } else if (method === 'dayofmonth') {
+      fallbackNote = 'Data hari historis belum mencukupi, sehingga target harian hanya dibobot pola tanggal dari hari yang sudah berjalan.';
+    } else if (method === 'uniform') {
+      fallbackNote = 'Riwayat penjualan pembanding belum tersedia atau seluruhnya nol, sehingga target bulanan dibagi rata ke seluruh hari (bobot seragam).';
+    }
+
+    return {
+      year: year,
+      month: month,
+      label: cfg.MONTH_NAMES_ID[month - 1] || String(month),
+      fullLabel: fullLabel,
+      monthTarget: monthTarget,
+      monthTargetRounded: monthTargetRounded,
+      targetSum: targetSum,
+      targetSumMatches: targetSum === monthTargetRounded,
+      targetedStoreCount: targetedStoreCount,
+      storeName: storeName,
+      storeKey: filters.store || 'ALL',
+      hasTarget: monthTarget > 0,
+      hasElapsed: hasElapsed,
+      latestDataDay: latestDataDay,
+      totalDays: daysInMonth,
+      todayDay: todayDay,
+      isCurrentMonth: isCurrentMonth,
+      method: method,
+      methodLabel: methodLabel,
+      priorMonthsUsed: priorMonthsUsed,
+      priorDayCellsUsed: priorDayCellsUsed,
+      hasHistory: hasHistory,
+      fallbackNote: fallbackNote,
+      allocateTotal: allocatedSum,
+      actualMtd: actualMtd,
+      elapsedTargetSum: elapsedTargetSum,
+      achievementMtdPct: elapsedTargetSum > 0 ? (actualMtd / elapsedTargetSum) * 100 : null,
+      weekdayLabels: cfg.WEEKDAY_FULL.slice(),
+      leadingBlanks: leadingBlanks,
+      trailingBlanks: trailingBlanks,
+      cells: cells2,
+      weeks: weeks
     };
   }
 
@@ -1765,6 +2132,17 @@
     var storeKey = (filters && filters.store) || 'ALL';
     var storeId = getStoreIdByKey(dataset, storeKey);
 
+    /* Rev23 Scope C: brand filter Section 3. Hanya berlaku pada tab Building Block
+       (control brand Section 3 disembunyikan di tab Stock). Mode satu brand mengubah
+       kandidat blok jadi Top 10 SKU 2 per kontribusi DEVICE pada periode terpilih;
+       mode All Brands tetap Top 5 per brand (perilaku lama). */
+    var rawBrandKey = filters && filters.brand ? filters.brand : 'ALL';
+    var brandId = getBrandIdByKey(dataset, rawBrandKey);
+    var isMonobrand = brandId !== -1;
+    var monoBrandKey = isMonobrand
+      ? (dataset.brandList[brandId] ? dataset.brandList[brandId].key : '')
+      : '';
+
     // 1. Target & Actual per brand for selected months + store (same basis as Section 1)
     var brandTargetMap = Object.create(null);
     var brandActualMap = Object.create(null);
@@ -1809,7 +2187,9 @@
       var targetVal = brandTargetMap[bKeyD] || 0;
       var actualVal = brandActualMap[bKeyD] || 0;
       var deficitVal = targetVal > 0 ? (targetVal - actualVal) : 0;
-      if (targetVal > 0 && deficitVal > 0) {
+      // Mode satu brand: hanya brand terpilih yang bisa menjadi baris kekurangan target.
+      var brandSelected = !isMonobrand || bKeyD === monoBrandKey;
+      if (brandSelected && targetVal > 0 && deficitVal > 0) {
         deficitBrandSet[bKeyD] = true;
         deficitBrands.push({
           brand: bKeyD,
@@ -1891,8 +2271,26 @@
     }
     var hasHistoryInWindow = windowRowCount > 0;
 
+    // 4b. Rev23 Scope C (mode satu brand): kontribusi Net DEVICE per SKU 2 pada PERIODE
+    // TERPILIH (year + bulan terpilih) + filter toko, untuk peringkat kandidat Top 10.
+    var periodNetByKey = Object.create(null);
+    if (isMonobrand) {
+      for (var pci = 0; pci < dailySku2Cube.length; pci++) {
+        var pr = dailySku2Cube[pci];
+        if (pr[0] !== year || !monthSet[pr[1]]) continue;
+        if (storeId !== -1 && pr[3] !== storeId) continue;
+        if (pr[4] === -1 || pr[5] === -1) continue;
+        var pBrandKey = dataset.brandList[pr[4]] ? dataset.brandList[pr[4]].key : '';
+        if (pBrandKey !== monoBrandKey) continue;
+        var pKey = pBrandKey + '|' + pr[5];
+        periodNetByKey[pKey] = (periodNetByKey[pKey] || 0) + pr[7];
+      }
+    }
+
     // 5. Per-brand candidate sorting, stock capping, top-5 selection & proportional deficit scaling
+    //    (mode satu brand: Top 10 per kontribusi DEVICE periode terpilih)
     var TOP_N_PER_BRAND = 5;
+    var TOP_N_MONOBRAND = 10;
     var TOLERANCE_PCT_OF_TARGET = 0.05;
     var salesCandidates = Object.values(sales3mMap);
     var brandSummaries = [];
@@ -1907,45 +2305,97 @@
       totalDeficit += db.deficit;
 
       var brandCands = [];
-      for (var sci = 0; sci < salesCandidates.length; sci++) {
-        var sc = salesCandidates[sci];
-        if (sc.brand !== db.brand) continue;
-        var availStock = Math.floor(stockByKey[sc.key] || 0);
-        if (availStock <= 0) continue;
-        var avgNet3m = sc.sumNet / WINDOW_MONTH_DIVISOR;
-        if (!Number.isFinite(avgNet3m) || avgNet3m <= 0) continue;
+      if (isMonobrand) {
+        // Rev23 Scope C: pool kandidat = SKU 2 DEVICE berstok di brand terpilih,
+        // diperingkat sum Net DEVICE periode terpilih (year + bulan) + filter toko.
+        // 90-day metrics tetap dipakai apa adanya untuk baseQty/baseContrib + scaling.
+        for (var msi = 0; msi < salesCandidates.length; msi++) {
+          var msc = salesCandidates[msi];
+          if (msc.brand !== db.brand) continue;
 
-        var avgQty3m = sc.sumQty / WINDOW_MONTH_DIVISOR;
-        if (!Number.isFinite(avgQty3m) || avgQty3m <= 0) continue;
-        var avgUnitPrice = sc.sumQty > 0 ? (sc.sumNet / sc.sumQty) : 0;
-        if (!Number.isFinite(avgUnitPrice) || avgUnitPrice <= 0) continue;
-        var isStockCapped = availStock < avgQty3m;
-        var baseQty = isStockCapped ? availStock : avgQty3m;
-        var baseContrib = isStockCapped ? (availStock * avgUnitPrice) : avgNet3m;
-        if (!Number.isFinite(baseContrib) || baseContrib <= 0) continue;
+          var mPeriodNet = periodNetByKey[msc.key];
+          if (mPeriodNet === undefined) continue;              // tanpa penjualan DEVICE di periode terpilih
+          if (!Number.isFinite(mPeriodNet) || mPeriodNet <= 0) continue;
+          var mAvailStock = Math.floor(stockByKey[msc.key] || 0);
+          if (mAvailStock <= 0) continue;                      // stok nol tidak boleh ikut kandidat
 
-        brandCands.push({
-          brand: db.brand,
-          sku2Id: sc.sku2Id,
-          sku2: sc.sku2,
-          cat2: cat2ByKey[sc.key] || '',
-          avgNet3m: avgNet3m,
-          avgQty3m: avgQty3m,
-          avgUnitPrice: avgUnitPrice,
-          stock: availStock,
-          isStockCapped: isStockCapped,
-          baseQty: baseQty,
-          baseContrib: baseContrib,
-          forecastQty: baseQty,
-          contrib: baseContrib
+          var mAvgNet3m = msc.sumNet / WINDOW_MONTH_DIVISOR;
+          if (!Number.isFinite(mAvgNet3m) || mAvgNet3m <= 0) continue;
+          var mAvgQty3m = msc.sumQty / WINDOW_MONTH_DIVISOR;
+          if (!Number.isFinite(mAvgQty3m) || mAvgQty3m <= 0) continue;
+          var mAvgUnitPrice = msc.sumQty > 0 ? (msc.sumNet / msc.sumQty) : 0;
+          if (!Number.isFinite(mAvgUnitPrice) || mAvgUnitPrice <= 0) continue;
+          var mIsCapped = mAvailStock < mAvgQty3m;
+          var mBaseQty = mIsCapped ? mAvailStock : mAvgQty3m;
+          var mBaseContrib = mIsCapped ? (mAvailStock * mAvgUnitPrice) : mAvgNet3m;
+          if (!Number.isFinite(mBaseContrib) || mBaseContrib <= 0) continue;
+
+          brandCands.push({
+            brand: db.brand,
+            sku2Id: msc.sku2Id,
+            sku2: msc.sku2,
+            cat2: cat2ByKey[msc.key] || '',
+            avgNet3m: mAvgNet3m,
+            avgQty3m: mAvgQty3m,
+            avgUnitPrice: mAvgUnitPrice,
+            stock: mAvailStock,
+            isStockCapped: mIsCapped,
+            baseQty: mBaseQty,
+            baseContrib: mBaseContrib,
+            forecastQty: mBaseQty,
+            contrib: mBaseContrib,
+            periodNet: mPeriodNet
+          });
+        }
+
+        // Urutan deterministik: Net periode terpilih desc, lalu Qty 90 hari desc, lalu nama SKU 2.
+        brandCands.sort(function (a, b) {
+          return b.periodNet - a.periodNet ||
+            b.avgQty3m - a.avgQty3m ||
+            a.sku2.localeCompare(b.sku2, 'id') ||
+            a.sku2Id - b.sku2Id;
+        });
+      } else {
+        for (var sci = 0; sci < salesCandidates.length; sci++) {
+          var sc = salesCandidates[sci];
+          if (sc.brand !== db.brand) continue;
+          var availStock = Math.floor(stockByKey[sc.key] || 0);
+          if (availStock <= 0) continue;
+          var avgNet3m = sc.sumNet / WINDOW_MONTH_DIVISOR;
+          if (!Number.isFinite(avgNet3m) || avgNet3m <= 0) continue;
+
+          var avgQty3m = sc.sumQty / WINDOW_MONTH_DIVISOR;
+          if (!Number.isFinite(avgQty3m) || avgQty3m <= 0) continue;
+          var avgUnitPrice = sc.sumQty > 0 ? (sc.sumNet / sc.sumQty) : 0;
+          if (!Number.isFinite(avgUnitPrice) || avgUnitPrice <= 0) continue;
+          var isStockCapped = availStock < avgQty3m;
+          var baseQty = isStockCapped ? availStock : avgQty3m;
+          var baseContrib = isStockCapped ? (availStock * avgUnitPrice) : avgNet3m;
+          if (!Number.isFinite(baseContrib) || baseContrib <= 0) continue;
+
+          brandCands.push({
+            brand: db.brand,
+            sku2Id: sc.sku2Id,
+            sku2: sc.sku2,
+            cat2: cat2ByKey[sc.key] || '',
+            avgNet3m: avgNet3m,
+            avgQty3m: avgQty3m,
+            avgUnitPrice: avgUnitPrice,
+            stock: availStock,
+            isStockCapped: isStockCapped,
+            baseQty: baseQty,
+            baseContrib: baseContrib,
+            forecastQty: baseQty,
+            contrib: baseContrib
+          });
+        }
+
+        brandCands.sort(function (a, b) {
+          return b.avgNet3m - a.avgNet3m || b.stock - a.stock || a.sku2.localeCompare(b.sku2, 'id');
         });
       }
 
-      brandCands.sort(function (a, b) {
-        return b.avgNet3m - a.avgNet3m || b.stock - a.stock || a.sku2.localeCompare(b.sku2, 'id');
-      });
-
-      var pickLimit = Math.min(brandCands.length, TOP_N_PER_BRAND);
+      var pickLimit = Math.min(brandCands.length, isMonobrand ? TOP_N_MONOBRAND : TOP_N_PER_BRAND);
       var picked = brandCands.slice(0, pickLimit);
       var baseSumS = 0;
       for (var sbi = 0; sbi < picked.length; sbi++) {
@@ -2041,12 +2491,16 @@
           }
         }
 
-        // Step C: Guard against all-zero blocks when a single 1-unit pick fits tolerance better than 0
+        // Step C: Guard against all-zero blocks when a single 1-unit pick fits tolerance better than 0.
+        // Rev23 Fix C2 (R2): hanya untuk mode satu brand, fallback ini dibatasi ke kandidat `picked`
+        // (Top 10 pilihan) sehingga SKU 2 di luar Top 10 tidak bisa masuk kembali ke blok.
+        // Mode All Brands: perilaku lama tidak berubah.
         if (totalFinal <= 0 && picked.length > 0) {
+          var stepCSource = isMonobrand ? picked : brandCands;
           var bestZeroIdx = -1;
           var bestZeroDist = deficitG;
-          for (var zi = 0; zi < picked.length; zi++) {
-            var zCand = picked[zi];
+          for (var zi = 0; zi < stepCSource.length; zi++) {
+            var zCand = stepCSource[zi];
             if (zCand.stock < 1 || zCand.avgUnitPrice <= 0) continue;
             if (zCand.avgUnitPrice > maxAllowed) continue;
             var zDist = Math.abs(zCand.avgUnitPrice - deficitG);
@@ -2056,8 +2510,9 @@
             }
           }
           if (bestZeroIdx !== -1) {
-            picked[bestZeroIdx].forecastQty = 1;
-            picked[bestZeroIdx].contrib = picked[bestZeroIdx].avgUnitPrice;
+            var zeroTarget = stepCSource[bestZeroIdx];
+            zeroTarget.forecastQty = Math.max(1, zeroTarget.forecastQty);
+            zeroTarget.contrib = zeroTarget.forecastQty * zeroTarget.avgUnitPrice;
           }
         }
       } else {
@@ -2122,6 +2577,8 @@
         coveragePct: db.deficit > 0 ? (cumContrib / db.deficit) * 100 : 0,
         blockCount: pickedCount,
         candidateCount: picked.length,
+        candidatePoolSize: brandCands.length,
+        poolRule: isMonobrand ? 'monobrand-period-net-top10' : 'brand-90d-net-top5',
         cappedCount: brandCappedCount,
         isScaled: isScaled,
         scaleFactor: scaleFactor,
@@ -2169,6 +2626,10 @@
       cappedBlockCount: cappedBlockCount,
       scaledBrandCount: scaledBrandCount,
       topNPerBrand: TOP_N_PER_BRAND,
+      isMonobrand: isMonobrand,
+      brandKey: isMonobrand ? monoBrandKey : (rawBrandKey || 'ALL'),
+      poolRule: isMonobrand ? 'monobrand-period-net-top10' : 'brand-90d-net-top5',
+      topN: isMonobrand ? TOP_N_MONOBRAND : TOP_N_PER_BRAND,
       emptyReason: emptyReason
     };
   }

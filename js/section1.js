@@ -11,7 +11,7 @@
     year: null,
     months: [],
     store: 'ALL',
-    activeTab: 'store', // 'store' | 'brand' | 'trend' | 'attach'
+    activeTab: 'store', // 'store' | 'brand' | 'trend' | 'attach' | 'dailytarget'
     dowMetric: 'value', // 'value' | 'qty'
     dailyHighlight: null, // null | 'high' | 'low'
     heatmapBrand: 'APPLE',
@@ -26,13 +26,15 @@
     compareTouched: false // true once the user picks year/month manually
   };
 
-  var VALID_TABS = ['store', 'brand', 'trend', 'attach'];
+  var VALID_TABS = ['store', 'brand', 'trend', 'attach', 'dailytarget'];
 
   var TAB_CHART_IDS = {
     store: ['chart-s1-ach', 'chart-s1-pie'],
     brand: ['chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap'],
     trend: ['chart-s1-daily', 'chart-s1-monthly', 'chart-s1-week', 'chart-s1-dow', 'chart-s1-radar'],
-    attach: []
+    attach: [],
+    // Rev23: Daily Target is a DOM calendar grid, not an ECharts instance.
+    dailytarget: []
   };
 
   var TAB_META = {
@@ -59,6 +61,12 @@
       btnId: 's1-tab-attach',
       panelId: 's1-panel-attach',
       hint: 'Menampilkan Attach Rate ACC & VAS beserta rincian brand'
+    },
+    dailytarget: {
+      label: 'Daily Target',
+      btnId: 's1-tab-dailytarget',
+      panelId: 's1-panel-dailytarget',
+      hint: 'Menampilkan kalender target harian & pencapaian harian bulan terpilih terakhir'
     }
   };
 
@@ -999,10 +1007,11 @@
         ]
     };
 
-    // Compare bar: distinct but muted (violet token, no new colors).
+    // Compare bar: muted token (violet at low opacity) so the primary bars stay
+    // the visual anchor in both dark and light themes (Kiana, 12 Des 2026).
     var compareGradient = verticalGradient(
-      hexToRgba(th.accentViolet, 0.92),
-      hexToRgba(th.accentViolet, th.isDark ? 0.28 : 0.34)
+      hexToRgba(th.accentViolet, th.isDark ? 0.55 : 0.48),
+      hexToRgba(th.accentViolet, th.isDark ? 0.14 : 0.18)
     );
 
     var primaryLatest = monthlyTrend[monthlyTrend.length - 1];
@@ -1019,22 +1028,28 @@
       return { value: Number(r.momPct.toFixed(1)) };
     });
     var compareBarSeriesData = monthlyTrend.map(function () { return { value: null }; });
+    // Rev23.2 (Kiana, 12 Des 2026): the compare category sits FIRST (leftmost)
+    // on the x-axis, so its bar pairs with the primary bar of the same slot and
+    // is never the far-right lone bar. Everything else gets a leading null.
     if (cmp) {
-      xLabels.push(cmp.label + '*' + (String(cmp.year) === String(primaryLatest.year) ? '' : '\n' + cmp.year));
-      barSeriesData.push({ value: null });
-      compareBarSeriesData.push({
+      xLabels.unshift(cmp.label + '*' + (String(cmp.year) === String(primaryLatest.year) ? '' : '\n' + cmp.year));
+      barSeriesData.unshift({ value: null });
+      momSeriesData.unshift({ value: null });
+      compareBarSeriesData.unshift({
         value: cmp.net,
         compareMeta: cmp,
         label: cmp.net < 0 ? { position: 'bottom' } : { position: 'top' }
       });
-      // MoM line stays primary-only; compare MoM is already labelled on its bar.
-      momSeriesData.push({ value: null });
     }
 
     chart.setOption({
       animationDuration: 260,
       animationEasing: 'cubicOut',
+      // Rev23.1: grouped pairs need wider categories (barMaxWidth 26 + gap) so
+      // both bars stay readable; same frame height as before (no layout change).
       grid: { left: 10, right: 10, top: 44, bottom: 24, containLabel: true },
+      barCategoryGap: '38%',
+      barGap: '18%',
       legend: {
         top: 0,
         right: 4,
@@ -1042,7 +1057,7 @@
         itemHeight: 8,
         textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
         data: cmp
-          ? ['Total Net', 'MoM Growth %', cmp.legendLabel]
+          ? [cmp.legendLabel, 'Total Net', 'MoM Growth %']
           : ['Total Net', 'MoM Growth %']
       },
       tooltip: {
@@ -1052,8 +1067,9 @@
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
         formatter: function (params) {
           if (!params || !params.length) return '';
+          // Compare occupies category idx 0; primary months are shifted by 1.
           var idx = params[0].dataIndex;
-          if (cmp && idx === monthlyTrend.length) {
+          if (cmp && idx === 0) {
             var momCmp = cmp.momPct != null
               ? '<b>' + cfg.formatSignedPct(cmp.momPct) + '</b> (' + cfg.formatIDR(cmp.net - cmp.prevNet) + ')'
               : 'Tidak ada data bulan sebelumnya';
@@ -1069,7 +1085,7 @@
               'Selisih vs ' + cfg.escapeHtml(primaryLatest.fullLabel) + ': ' + vsPrimary
             ].join('<br/>');
           }
-          var row = monthlyTrend[idx];
+          var row = monthlyTrend[cmp ? idx - 1 : idx];
           if (!row) return '';
           var momStr = row.momPct != null
             ? '<b>' + cfg.formatSignedPct(row.momPct) + '</b> (' + cfg.formatIDR(row.net - row.prevNet) + ')'
@@ -1114,11 +1130,52 @@
         }
       ],
       series: [
+        // Rev23.1: compare bar FIRST so it renders as the LEFT bar of a true
+        // side-by-side group (berdampingan). No barGap '-100%' override here:
+        // ECharts groups same-axis bars next to each other, so a larger compare
+        // month is fully readable instead of being hidden behind the primary.
+        ...(cmp ? [{
+          name: cmp.legendLabel,
+          type: 'bar',
+          yAxisIndex: 0,
+          barMaxWidth: 26,
+          barGap: '18%',
+          itemStyle: {
+            borderRadius: [12, 12, 0, 0],
+            color: compareGradient,
+            borderColor: hexToRgba(th.accentViolet, th.isDark ? 0.45 : 0.38),
+            borderWidth: 1,
+            opacity: 0.85
+          },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            formatter: function (p) {
+              var cmpMeta = p.data && p.data.compareMeta ? p.data.compareMeta : null;
+              if (!cmpMeta) return '';
+              var netTxt = compactNoRp(p.value);
+              var cmpTag = cmpMeta.momPct == null ? null : (cmpMeta.momPct >= 0 ? 'pos' : 'neg');
+              var cmpMomStr = cmpTag
+                ? '{' + cmpTag + '|' + cfg.formatSignedPct(cmpMeta.momPct) + '}\n'
+                : '';
+              return cmpMomStr + '{cmp|' + netTxt + '}';
+            },
+            rich: {
+              pos: { fontSize: 10, fontWeight: 800, color: th.accentEmerald, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              neg: { fontSize: 10, fontWeight: 800, color: th.accentRose, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+              cmp: { fontSize: 10, fontWeight: 700, color: th.accentViolet, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+            }
+          },
+          data: compareBarSeriesData
+        }] : []),
         {
           name: 'Total Net',
           type: 'bar',
           yAxisIndex: 0,
-          barMaxWidth: 46,
+          barMaxWidth: 26,
+          barGap: '18%',
+          z: 2,
           itemStyle: {
             borderRadius: [12, 12, 0, 0],
             color: barGradient
@@ -1153,41 +1210,6 @@
           },
           data: barSeriesData
         },
-        ...(cmp ? [{
-          name: cmp.legendLabel,
-          type: 'bar',
-          yAxisIndex: 0,
-          barMaxWidth: 46,
-          barGap: '-100%',
-          itemStyle: {
-            borderRadius: [12, 12, 0, 0],
-            color: compareGradient,
-            borderColor: th.accentViolet,
-            borderWidth: 1,
-            opacity: 0.92
-          },
-          label: {
-            show: true,
-            position: 'top',
-            distance: 6,
-            formatter: function (p) {
-              var cmpMeta = p.data && p.data.compareMeta ? p.data.compareMeta : null;
-              if (!cmpMeta) return '';
-              var netTxt = compactNoRp(p.value);
-              var cmpTag = cmpMeta.momPct == null ? null : (cmpMeta.momPct >= 0 ? 'pos' : 'neg');
-              var cmpMomStr = cmpTag
-                ? '{' + cmpTag + '|' + cfg.formatSignedPct(cmpMeta.momPct) + '}\n'
-                : '';
-              return cmpMomStr + '{cmp|' + netTxt + '}';
-            },
-            rich: {
-              pos: { fontSize: 10, fontWeight: 800, color: th.accentEmerald, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-              neg: { fontSize: 10, fontWeight: 800, color: th.accentRose, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-              cmp: { fontSize: 10, fontWeight: 700, color: th.accentViolet, lineHeight: 13, fontFamily: 'Plus Jakarta Sans, sans-serif' }
-            }
-          },
-          data: compareBarSeriesData
-        }] : []),
         {
           name: 'MoM Growth %',
           type: 'line',
@@ -1327,7 +1349,10 @@
       data: dowBuckets.map(function (b) { return isQty ? b.avgQty : b.avgValue; })
     };
 
-    var dowSeries = [primarySeries];
+    // Rev23: compare series FIRST (left bar of each pair), primary second.
+    // Primary series carries the interaction (label/z) so it stays dominant.
+    primarySeries.z = 2;
+    var dowSeries = [];
     if (cmpDow) {
       dowSeries.push({
         name: cmpDow.legendLabel,
@@ -1336,8 +1361,8 @@
         itemStyle: {
           borderRadius: [10, 10, 0, 0],
           color: verticalGradient(
-            hexToRgba(th.accentViolet, 0.92),
-            hexToRgba(th.accentViolet, th.isDark ? 0.24 : 0.32)
+            hexToRgba(th.accentViolet, th.isDark ? 0.55 : 0.48),
+            hexToRgba(th.accentViolet, th.isDark ? 0.14 : 0.18)
           )
         },
         label: {
@@ -1357,6 +1382,7 @@
         })
       });
     }
+    dowSeries.push(primarySeries);
 
     chart.setOption({
       animationDuration: 240,
@@ -1369,7 +1395,7 @@
           itemWidth: 14,
           itemHeight: 8,
           textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-          data: [primaryLegend, cmpDow.legendLabel]
+          data: [cmpDow.legendLabel, primaryLegend]
         }
         : { show: false },
       tooltip: {
@@ -1502,31 +1528,25 @@
       return ((primaryNet - compareNet) / Math.abs(compareNet)) * 100;
     }
 
-    var series = [{
-      name: primaryLabel,
-      type: 'bar',
-      barMaxWidth: 34,
-      itemStyle: {
-        borderRadius: [10, 10, 0, 0],
-        color: verticalGradient(
-          th.isDark ? '#7CC0FF' : '#3B82F6',
-          hexToRgba(th.accentBlue, th.isDark ? 0.26 : 0.34)
-        )
-      },
-      label: {
-        show: true,
-        position: 'top',
-        distance: 6,
-        color: th.textPrimary,
-        fontWeight: 700,
-        fontSize: 10,
-        formatter: function (p) {
-          if (p.value == null) return '';
-          return compactNoRp(p.value);
-        }
-      },
-      data: primaryData
-    }];
+    // Rev23: week-by-week growth vs the PREVIOUS primary week (primary only).
+    // Minggu 1 has no previous week inside the month -> no growth label.
+    function weekGrowthPct(weekIdx) {
+      if (weekIdx <= 0) return null;
+      var cur = weeklySales.buckets[weekIdx];
+      var prev = weeklySales.buckets[weekIdx - 1];
+      if (!cur || !prev) return null;
+      if (cur.net == null || !cur.hasElapsed) return null;
+      if (prev.net == null || !prev.hasElapsed) return null;
+      if (prev.net === 0) return null;
+      return ((cur.net - prev.net) / Math.abs(prev.net)) * 100;
+    }
+
+    var weekGrowth = [];
+    for (var gi = 0; gi < weekCount; gi++) weekGrowth.push(weekGrowthPct(gi));
+
+    // Rev23: compare series FIRST so it renders as the left bar of each pair;
+    // primary stays the visual anchor (label + growth annotation).
+    var series = [];
 
     if (cmpWeek && cmpWeek.hasData) {
       series.push({
@@ -1536,8 +1556,8 @@
         itemStyle: {
           borderRadius: [10, 10, 0, 0],
           color: verticalGradient(
-            hexToRgba(th.accentViolet, 0.92),
-            hexToRgba(th.accentViolet, th.isDark ? 0.24 : 0.32)
+            hexToRgba(th.accentViolet, th.isDark ? 0.55 : 0.48),
+            hexToRgba(th.accentViolet, th.isDark ? 0.14 : 0.18)
           )
         },
         label: {
@@ -1555,6 +1575,43 @@
         data: compareData
       });
     }
+
+    series.push({
+      name: primaryLabel,
+      type: 'bar',
+      barMaxWidth: 34,
+      z: 2,
+      itemStyle: {
+        borderRadius: [10, 10, 0, 0],
+        color: verticalGradient(
+          th.isDark ? '#7CC0FF' : '#3B82F6',
+          hexToRgba(th.accentBlue, th.isDark ? 0.26 : 0.34)
+        )
+      },
+      label: {
+        show: true,
+        position: 'top',
+        distance: 6,
+        color: th.textPrimary,
+        fontWeight: 700,
+        fontSize: 10,
+        formatter: function (p) {
+          if (p.value == null) return '';
+          var g = weekGrowth[p.dataIndex];
+          if (g == null) return compactNoRp(p.value);
+          // Growth on its own line above the net value (no overlap).
+          var gShown = Math.abs(g) < 0.05 ? 0 : g;
+          var tag = gShown >= 0 ? 'pos' : 'neg';
+          return '{' + tag + '|' + cfg.formatSignedPct(gShown) + '}\n{net|' + compactNoRp(p.value) + '}';
+        },
+        rich: {
+          pos: { fontSize: 9.5, fontWeight: 800, color: th.accentEmerald, lineHeight: 12, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+          neg: { fontSize: 9.5, fontWeight: 800, color: th.accentRose, lineHeight: 12, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+          net: { fontSize: 10, fontWeight: 700, color: th.textPrimary, lineHeight: 12, fontFamily: 'Plus Jakarta Sans, sans-serif' }
+        }
+      },
+      data: primaryData
+    });
 
     chart.setOption({
       animationDuration: 240,
@@ -1595,6 +1652,14 @@
             '&nbsp;' + cfg.escapeHtml(pRange) + cfg.escapeHtml(pNote),
             '&nbsp;Total Net: ' + (pNet == null ? 'belum ada data' : '<b>' + cfg.formatIDR(pNet) + '</b>')
           ];
+          var pGrowth = weekGrowth[idx];
+          if (pGrowth != null) {
+            lines.push('&nbsp;Pertumbuhan vs ' + cfg.escapeHtml(weeklySales.buckets[idx - 1].label) +
+              ': <b>' + cfg.formatSignedPct(pGrowth) + '</b> (' +
+              cfg.formatIDR(pNet - weeklySales.buckets[idx - 1].net) + ')');
+          } else if (idx > 0 && (pNet == null || !pb2.hasElapsed)) {
+            lines.push('&nbsp;Pertumbuhan vs minggu sebelumnya: tidak dapat dihitung');
+          }
           if (cmpWeek && cmpWeek.hasData) {
             lines.push('<span style="opacity:.75">' + cfg.escapeHtml(cmpWeek.fullLabel) + ' (pembanding)</span>');
             if (cb2) {
@@ -3008,6 +3073,171 @@
     }, true);
   }
 
+  /* --------------------------------------------------------------------------
+     Rev23: Daily Target sub-tab. Plain DOM calendar (no ECharts instance), so
+     the section PNG export captures it through html2canvas directly and a
+     theme switch simply repaints the CSS variables.
+     -------------------------------------------------------------------------- */
+  function dtAchTier(pct) {
+    if (pct == null || !Number.isFinite(pct)) return null;
+    if (pct < 65) return 'low';
+    if (pct < 90) return 'mid';
+    return 'high';
+  }
+
+  function renderDailyTarget(dt) {
+    var cfg = SPVDash.Config;
+    var grid = document.getElementById('s1-dt-grid');
+    var emptyEl = document.getElementById('empty-s1-dt');
+    var summaryEl = document.getElementById('s1-dt-summary');
+    var calHead = document.getElementById('s1-dt-calendar-head');
+    var captionEl = document.getElementById('s1-dt-calendar-caption');
+    var noteEl = document.getElementById('s1-dt-note');
+    var subEl = document.getElementById('s1-dt-subtitle');
+    var badgeEl = document.getElementById('s1-dt-badge');
+    if (!grid || !emptyEl) return;
+
+    if (subEl) {
+      var baseSub = 'Target harian diturunkan dari target bulanan dengan bobot kontribusi historis hari & tanggal';
+      if (dt && dt.hasTarget) {
+        subEl.textContent = baseSub + '. Hari yang sudah berjalan tampil redup beserta aktual & pencapaian, hari mendatang tampil terang.';
+      } else {
+        subEl.textContent = baseSub + '.';
+      }
+    }
+
+    if (!dt || !dt.hasTarget) {
+      grid.hidden = true;
+      grid.innerHTML = '';
+      if (summaryEl) summaryEl.hidden = true;
+      if (calHead) calHead.hidden = true;
+      if (badgeEl) badgeEl.hidden = true;
+      if (noteEl) noteEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    grid.hidden = false;
+    if (summaryEl) summaryEl.hidden = false;
+    if (calHead) calHead.hidden = false;
+
+    if (captionEl) captionEl.textContent = 'Kalender ' + dt.fullLabel + ' - ' + dt.storeName;
+
+    if (badgeEl) {
+      badgeEl.hidden = false;
+      badgeEl.className = 'pill-chip pill-chip--info tabular-nums';
+      badgeEl.textContent = dt.hasElapsed
+        ? 'Data s/d hari ke-' + dt.latestDataDay + ' dari ' + dt.totalDays
+        : 'Belum ada hari berjalan pada bulan ini';
+    }
+
+    // Summary cards
+    var sumTarget = document.getElementById('s1-dt-sum-target');
+    var sumTargetCtx = document.getElementById('s1-dt-sum-target-ctx');
+    var sumDaily = document.getElementById('s1-dt-sum-daily');
+    var sumDailyCtx = document.getElementById('s1-dt-sum-daily-ctx');
+    var sumActual = document.getElementById('s1-dt-sum-actual');
+    var sumActualCtx = document.getElementById('s1-dt-sum-actual-ctx');
+    var sumAch = document.getElementById('s1-dt-sum-ach');
+    var sumAchCtx = document.getElementById('s1-dt-sum-ach-ctx');
+
+    if (sumTarget) sumTarget.textContent = cfg.formatIDR(dt.monthTargetRounded);
+    if (sumTargetCtx) {
+      sumTargetCtx.textContent = dt.targetedStoreCount > 1
+        ? 'Akumulasi ' + dt.targetedStoreCount + ' toko - ' + dt.fullLabel
+        : dt.storeName + ' - ' + dt.fullLabel;
+    }
+    if (sumDaily) sumDaily.textContent = cfg.formatIDR(dt.targetSum);
+    if (sumDailyCtx) {
+      sumDailyCtx.textContent = dt.targetSumMatches
+        ? 'Sama persis dengan target bulanan (' + dt.totalDays + ' hari)'
+        : 'Selisih terhadap target bulanan: ' + cfg.formatIDR(dt.targetSum - dt.monthTargetRounded);
+    }
+    if (sumActual) sumActual.textContent = dt.hasElapsed ? cfg.formatIDR(dt.actualMtd) : 'Belum tersedia';
+    if (sumActualCtx) {
+      sumActualCtx.textContent = dt.hasElapsed
+        ? 'Total Net s/d hari ke-' + dt.latestDataDay + ' (semua kategori)'
+        : 'Belum ada hari berjalan pada bulan ini';
+    }
+    if (sumAch) {
+      sumAch.textContent = dt.achievementMtdPct != null ? cfg.formatPct(dt.achievementMtdPct) : 'Belum tersedia';
+      sumAch.className = 's1-dt-summary-val tabular-nums';
+      sumAch.classList.remove('is-low', 'is-mid', 'is-high');
+      var tier = dtAchTier(dt.achievementMtdPct);
+      if (tier) sumAch.classList.add('is-' + tier);
+    }
+    if (sumAchCtx) {
+      sumAchCtx.textContent = dt.achievementMtdPct != null
+        ? cfg.formatCompactIDR(dt.actualMtd) + ' vs ' + cfg.formatCompactIDR(dt.elapsedTargetSum) + ' target berjalan'
+        : 'Belum ada hari berjalan pada bulan ini';
+    }
+
+    // Calendar grid: Senin..Minggu header, leading blanks, date cells.
+    var h = [];
+    for (var wi = 0; wi < 7; wi++) {
+      var isWeekendHead = wi >= 5;
+      h.push('<div class="s1-dt-weekday' + (isWeekendHead ? ' s1-dt-weekday--weekend' : '') +
+        '" role="columnheader">' + dt.weekdayLabels[wi] + '</div>');
+    }
+    for (var bi = 0; bi < dt.leadingBlanks; bi++) {
+      h.push('<div class="s1-dt-blank" aria-hidden="true"></div>');
+    }
+    for (var ci = 0; ci < dt.cells.length; ci++) {
+      var cell = dt.cells[ci];
+      var classes = ['s1-dt-cell'];
+      if (cell.isElapsed) classes.push('is-past');
+      else classes.push('is-future');
+      if (cell.isToday) classes.push('is-today');
+      if (cell.dowIndex >= 5) classes.push('is-weekend');
+      var titleParts = [cell.dowLabel + ', ' + cell.day + ' ' + dt.label + ' ' + dt.year,
+        'Target: ' + cfg.formatIDR(cell.target)];
+      if (cell.isElapsed) {
+        titleParts.push('Aktual: ' + cfg.formatIDR(cell.actual));
+        titleParts.push('Pencapaian: ' + (cell.achPct != null ? cfg.formatPct(cell.achPct) : 'target 0'));
+        if (!cell.hasTx) titleParts.push('Tidak ada transaksi');
+      } else {
+        titleParts.push('Belum berjalan (hari mendatang)');
+      }
+      var tierCell = cell.isElapsed ? dtAchTier(cell.achPct) : null;
+      h.push('<div class="' + classes.join(' ') + '" role="gridcell" title="' +
+        escapeAttr(titleParts.join(' | ')) + '" data-dt-day="' + cell.day + '">' +
+        '<div class="s1-dt-cell-head">' +
+        '<span class="s1-dt-date">' + cell.day + '</span>' +
+        '<span class="s1-dt-target tabular-nums">' + cfg.formatCompactIDR(cell.target) + '</span>' +
+        '</div>' +
+        (cell.isElapsed
+          ? '<span class="s1-dt-actual tabular-nums">' + cfg.formatCompactIDR(cell.actual) + '</span>' +
+            '<span class="s1-dt-ach tabular-nums' + (tierCell ? ' s1-dt-ach--' + tierCell : '') + '">' +
+            (cell.achPct != null ? cfg.formatPct(cell.achPct) : '-') + '</span>'
+          : '') +
+        '</div>');
+    }
+    for (var ti = 0; ti < dt.trailingBlanks; ti++) {
+      h.push('<div class="s1-dt-blank" aria-hidden="true"></div>');
+    }
+    grid.innerHTML = h.join('');
+
+    if (noteEl) {
+      var methodNote = 'Metode: ' + dt.methodLabel + '.';
+      var sumNote = 'Target harian dibulatkan dan sisa pembulatan dialokasikan ke hari terakhir (' +
+        dt.totalDays + ' ' + dt.label + ') agar totalnya sama persis dengan target bulanan.';
+      var achNote = dt.hasElapsed
+        ? 'Aktual memakai Total Net semua kategori, basis yang sama dengan Daily & Monthly trend. Hari berjalan tanpa transaksi bernilai 0; hari mendatang tidak dihitung sebagai aktual 0.'
+        : 'Belum ada hari berjalan pada bulan ini; seluruh tanggal ditampilkan sebagai target mendatang.';
+      noteEl.textContent = [methodNote, dt.fallbackNote, sumNote, achNote].filter(Boolean).join(' ');
+      noteEl.hidden = false;
+    }
+  }
+
+  function escapeAttr(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function renderTabCharts(tabKey, data) {
     var active = normalizeTabKey(tabKey);
     if (active === 'brand') {
@@ -3022,6 +3252,8 @@
       renderWeekdayAspRadar(data.weekdayAsp);
     } else if (active === 'attach') {
       renderChart4AttachRate(data.attachRate);
+    } else if (active === 'dailytarget') {
+      renderDailyTarget(data.dailyTarget);
     } else {
       renderAchievementChart(data.achievement);
       renderChart5StoreContribution(data.storeContribution);
