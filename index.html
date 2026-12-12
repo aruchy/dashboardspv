@@ -5261,7 +5261,7 @@ a {
                   <div class="chart-card-head">
                     <div>
                       <h3 class="chart-title">Daily Sales Trend</h3>
-                      <p class="chart-subtitle">Tren harian aktual vs rata-rata 3 bulan lalu &amp; MA 10 hari</p>
+                      <p id="s1-daily-subtitle" class="chart-subtitle">Tren harian aktual vs rata-rata 3 bulan lalu &amp; MA 10 hari</p>
                     </div>
                   </div>
                   <div id="chart-s1-daily" class="chart-box" data-chart-id="chart-s1-daily"></div>
@@ -5525,6 +5525,23 @@ a {
                   </div>
 
                   <p id="s1-dt-note" class="s1-dt-note" hidden>-</p>
+                </article>
+
+                <!-- Rev26: Target per Week (Senin-Minggu weeks clipped to the month,
+                     same buckets as Sales by Week) -->
+                <article class="chart-card col-span-12">
+                  <div class="chart-card-head">
+                    <div>
+                      <h3 class="chart-title">Target per Week</h3>
+                      <p id="s1-dt-week-subtitle" class="chart-subtitle">Target mingguan adalah jumlah target harian efektif pada minggu tersebut.</p>
+                    </div>
+                    <span id="s1-dt-week-badge" class="pill-chip pill-chip--info tabular-nums" hidden>-</span>
+                  </div>
+                  <div id="chart-s1-dt-week" class="chart-box chart-box--week" data-chart-id="chart-s1-dt-week"></div>
+                  <div id="empty-s1-dt-week" class="empty-state" hidden>
+                    <p class="empty-state-title">Target mingguan tidak tersedia</p>
+                    <p class="empty-state-desc">Sheet Target belum memuat angka target untuk tahun dan bulan terpilih pada toko ini, sehingga target mingguan tidak dapat dihitung. Pilih periode atau toko lain yang memiliki target.</p>
+                  </div>
                 </article>
               </div>
             </div>

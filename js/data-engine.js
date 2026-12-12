@@ -1226,7 +1226,7 @@
         selectedDayMap: selectedDayMap,
         taskDayLookup: taskDayLookupBuilt,
         hasTaskLookup: Object.keys(taskDayLookupBuilt).length > 0
-      })
+      }, dateKeys)
     };
   }
 
@@ -1471,7 +1471,7 @@
      Fallbacks: weekday-only (day-of-month signal all zero), day-of-month-only
      (weekday signal all zero), uniform (no usable history at all).
      ------------------------------------------------------------------------ */
-  function buildDailyTarget(dataset, filters, ctx) {
+  function buildDailyTarget(dataset, filters, ctx, dailyTrendDateKeys) {
     var cfg = getConfig();
     var year = ctx.year;
     var month = ctx.primaryMonth;
@@ -1867,6 +1867,142 @@
       fallbackNote = 'Riwayat penjualan pembanding belum tersedia atau seluruhnya nol, sehingga target bulanan dibagi rata ke seluruh hari (bobot seragam).';
     }
 
+    // Rev26: daily-target line for the Daily Sales Trend chart. The daily chart
+    // plots EVERY selected month, while the calendar above covers the latest
+    // selected primary month only. Per date key of the displayed trend: same
+    // value as that month's calendar cell when it is the calendar month, and a
+    // forward extension from the calendar month's effective weight model for
+    // any other selected month (labels the chart subtitle accordingly).
+    var trendDateKeys = Array.isArray(dailyTrendDateKeys) ? dailyTrendDateKeys : [];
+    var hasTargetForTrend = monthTarget > 0; // same rule as the returned hasTarget
+    // Weight of a day for the carry-over split of ANOTHER displayed month: the
+    // canonical weekday + date weight (mean of the same weekday + mean of the
+    // same day-of-month), with the calendar month's own history having no entry
+    // for that date. Falls back to a flat weight, which keeps the sum exact.
+    function monthWeightOfDayOfYear(tYear, tMonth, tDay) {
+      var tDow = (new Date(Date.UTC(tYear, tMonth - 1, tDay)).getUTCDay() + 6) % 7;
+      var tDom = tDay - 1;
+      var tWeight = 0;
+      if (dowWeightSum > 0) tWeight += dowMean[tDow];
+      if (domWeightSum > 0) tWeight += domMean[tDom];
+      return tWeight > 0 ? tWeight : 1;
+    }
+    var trendSeries = [];
+    var trendDateInfo = [];
+    // Carry-over remainder shared per OTHER displayed month (future days only,
+    // same rule as the calendar: elapsed days of the calendar month keep their
+    // plan, future days carry the remainder), so each month's line sums to the
+    // remaining target rather than to a fake monthly figure.
+    var otherMonthSplit = Object.create(null);
+    for (var tdi = 0; tdi < trendDateKeys.length; tdi++) {
+      var tk = trendDateKeys[tdi] || {};
+      var tYear = Number(tk.year);
+      var tMonth = Number(tk.month);
+      var tDay = Number(tk.day);
+      var isCalendarMonth = (tYear === year && tMonth === month);
+      var tTarget = hasTargetForTrend ? 0 : null;
+      var trendExtrapolated = false;
+      if (hasTargetForTrend) {
+        if (isCalendarMonth) {
+          var calCell = cells2[tDay - 1];
+          tTarget = calCell && calCell.target != null ? calCell.target : 0;
+        } else {
+          trendExtrapolated = true;
+          var owKey = tYear + '|' + tMonth;
+          var owSplit = otherMonthSplit[owKey];
+          if (!owSplit) {
+            var owDays = daysInMonthUTC(tYear, tMonth);
+            var owWeights = [];
+            var owWeightSum = 0;
+            for (var owd = 1; owd <= owDays; owd++) {
+              var owW = monthWeightOfDayOfYear(tYear, tMonth, owd);
+              owWeights.push(owW);
+              owWeightSum += owW;
+            }
+            var owTargets = [];
+            var owSum = 0;
+            for (var owd2 = 1; owd2 <= owDays; owd2++) {
+              var owTarget;
+              if (owd2 === owDays) {
+                owTarget = remainTargetRounded - owSum; // remainder -> last day
+              } else {
+                owTarget = owWeightSum > 0
+                  ? Math.round((remainTargetRounded * owWeights[owd2 - 1]) / owWeightSum)
+                  : 0;
+              }
+              owSum += owTarget;
+              owTargets.push(owTarget);
+            }
+            owSplit = { targets: owTargets, days: owDays };
+            otherMonthSplit[owKey] = owSplit;
+          }
+          tTarget = (tDay >= 1 && tDay <= owSplit.days) ? owSplit.targets[tDay - 1] : 0;
+        }
+      }
+      trendSeries.push(tTarget);
+      trendDateInfo.push({
+        year: tYear,
+        month: tMonth,
+        day: tDay,
+        isCalendarMonth: isCalendarMonth,
+        extrapolated: trendExtrapolated
+      });
+    }
+
+    // Rev26: weekly target/actual for the "Target per Week" chart. Weeks are the
+    // exact MONTH-ONLY buckets of Sales by Week (buildMonthWeekBuckets clips a
+    // Mon-Sun week to the month edges, so a week never crosses a month
+    // boundary). Target per week = sum of the calendar's effective daily
+    // targets for that week. Actual per week = same elapsed-day rule as Sales by
+    // Week (days after latestDataDay are not zero, a fully future week is null,
+    // the running week sums elapsed days). Achievement compares the elapsed
+    // actual with the elapsed part of the week target (the full-week figure is
+    // reported separately).
+    var dtWeekBuckets = buildMonthWeekBuckets(year, month);
+    var dtWeeks = [];
+    var dtWeeksTargetSum = 0;
+    for (var dtwi = 0; dtwi < dtWeekBuckets.length; dtwi++) {
+      var wb = dtWeekBuckets[dtwi];
+      var wTarget = 0;
+      var wElapsedTarget = 0;
+      var wActualSum = 0;
+      var wElapsedDayCount = 0;
+      for (var wd2 = wb.startDay; wd2 <= wb.endDay; wd2++) {
+        if (wd2 > daysInMonth) break;
+        var wCell = cells2[wd2 - 1];
+        if (wCell) wTarget += wCell.target || 0;
+        var wIsElapsed = hasElapsed && wd2 <= latestDataDay;
+        if (wIsElapsed) {
+          if (wCell) wElapsedTarget += wCell.target || 0;
+          wActualSum += wCell ? (wCell.actual || 0) : 0;
+          wElapsedDayCount += 1;
+        }
+      }
+      var wHasElapsed = wElapsedDayCount > 0;
+      var wIsRunning = wHasElapsed && wElapsedDayCount < wb.dayCount;
+      // Fully future week -> null (never a fake 0), same rule as Sales by Week.
+      var wActual = wHasElapsed ? wActualSum : null;
+      dtWeeksTargetSum += wTarget;
+      dtWeeks.push({
+        index: wb.index,
+        label: wb.label,
+        startDay: wb.startDay,
+        endDay: wb.endDay,
+        dayCount: wb.dayCount,
+        rangeLabel: wb.startDay + '-' + wb.endDay + ' ' + (cfg.MONTH_NAMES_ID[month - 1] || month),
+        target: wTarget,
+        elapsedTarget: wElapsedTarget,
+        actual: wActual,
+        elapsedDayCount: wElapsedDayCount,
+        hasElapsed: wHasElapsed,
+        isRunning: wIsRunning,
+        achPct: (wHasElapsed && wElapsedTarget > 0 && wActual != null)
+          ? (wActual / wElapsedTarget) * 100
+          : null,
+        achVsFullWeekPct: (wActual != null && wTarget > 0) ? (wActual / wTarget) * 100 : null
+      });
+    }
+
     return {
       year: year,
       month: month,
@@ -1919,7 +2055,16 @@
       leadingBlanks: leadingBlanks,
       trailingBlanks: trailingBlanks,
       cells: cells2,
-      weeks: weeks
+      weeks: weeks,
+      // Rev26: Daily Sales Trend overlay (one entry per displayed day, null =
+      // no monthly target at all) + weekly buckets for the Target per Week card.
+      trendTargetSeries: trendSeries,
+      trendTargetDates: trendDateInfo,
+      trendTargetHasMixedMonths: trendDateInfo.some(function (x) { return !x.isCalendarMonth; }),
+      trendTargetMonthLabel: fullLabel,
+      weekly: dtWeeks,
+      weeklyTargetSum: dtWeeksTargetSum,
+      weeklyMatchesTargetSum: dtWeeksTargetSum === targetSum
     };
   }
 

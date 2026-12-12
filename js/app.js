@@ -22,7 +22,8 @@
       chartIds: [
         'chart-s1-ach', 'chart-s1-pie',
         'chart-s1-brand', 'chart-s1-brand-ach', 'chart-s1-heatmap',
-        'chart-s1-daily', 'chart-s1-monthly', 'chart-s1-week', 'chart-s1-dow', 'chart-s1-radar'
+        'chart-s1-daily', 'chart-s1-monthly', 'chart-s1-week', 'chart-s1-dow', 'chart-s1-radar',
+        'chart-s1-dt-week'
       ]
     },
     { id: 'section-sku', name: 'Section2', chartIds: ['chart-s2-qty', 'chart-s2-val'] },

@@ -34,7 +34,8 @@
     trend: ['chart-s1-daily', 'chart-s1-monthly', 'chart-s1-week', 'chart-s1-dow', 'chart-s1-radar'],
     attach: [],
     // Rev23: Daily Target is a DOM calendar grid, not an ECharts instance.
-    dailytarget: []
+    // Rev26: plus the Target per Week chart that lives inside this tab.
+    dailytarget: ['chart-s1-dt-week']
   };
 
   var TAB_META = {
@@ -531,7 +532,7 @@
     }, true);
   }
 
-  function renderChart2DailyTrend(dailyTrend) {
+  function renderChart2DailyTrend(dailyTrend, dailyTarget) {
     var cfg = SPVDash.Config;
     var th = cfg.getChartTheme();
     var dom = document.getElementById('chart-s1-daily');
@@ -573,6 +574,35 @@
 
     var hasAny = dailyTrend.seriesA.some(function (v) { return v !== 0; }) ||
       dailyTrend.seriesB.some(function (v) { return v != null && v !== 0; });
+
+    // Rev26: effective daily target overlay. dailyTarget.trendTargetSeries is
+    // null per day when the calendar month has no monthly target, so the line
+    // is dropped and the subtitle/tooltip explain it instead of showing zeros.
+    var dt = dailyTarget;
+    var targetCurve = dt && dt.hasTarget && Array.isArray(dt.trendTargetSeries) &&
+      dt.trendTargetSeries.length === dailyTrend.days.length
+      ? dt.trendTargetSeries
+      : null;
+    var targetHasValues = Boolean(targetCurve) && targetCurve.some(function (v) {
+      return v != null && v !== 0;
+    });
+
+    var dailySubEl = document.getElementById('s1-daily-subtitle');
+    if (dailySubEl) {
+      var baseDailySub = 'Tren harian aktual vs rata-rata 3 bulan lalu & MA 10 hari';
+      if (!dt || !dt.hasTarget) {
+        dailySubEl.textContent = baseDailySub + '. Target harian tidak tersedia: Sheet Target belum memuat target bulanan ' +
+          (dt ? dt.fullLabel : 'periode ini') + ' pada toko terpilih, sehingga garis target tidak ditampilkan.';
+      } else if (targetHasValues) {
+        dailySubEl.textContent = baseDailySub + (dt.trendTargetHasMixedMonths
+          ? '. Garis Target Harian memakai model bobot bulan ' + dt.trendTargetMonthLabel +
+            ' dan diteruskan ke bulan lain yang ikut ditampilkan.'
+          : '. Garis Target Harian sama persis dengan target tiap tanggal pada kalender Daily Target (' +
+            dt.trendTargetMonthLabel + ').');
+      } else {
+        dailySubEl.textContent = baseDailySub + '. Target harian bulan ini bernilai 0 sehingga garis target tidak digambar.';
+      }
+    }
 
     if (!hasAny) {
       SPVDash.Exporter.disposeChart('chart-s1-daily');
@@ -671,69 +701,9 @@
       });
     }
 
-    chart.setOption({
-      animationDuration: 260,
-      animationEasing: 'cubicOut',
-      grid: { left: 12, right: 16, top: 64, bottom: 26, containLabel: true },
-      legend: {
-        top: 0,
-        right: 4,
-        itemWidth: 14,
-        itemHeight: 8,
-        textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        data: ['Aktual Harian', 'Rata-rata 3 Bulan Lalu', 'MA 10 Hari']
-      },
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: th.tooltipBg,
-        borderColor: th.tooltipBorder,
-        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        axisPointer: { type: 'line', lineStyle: { color: th.accentBlue, type: 'dashed', width: 1.2 } },
-        formatter: function (params) {
-          if (!params || !params.length) return '';
-          var idx = params[0].dataIndex;
-          var dk = dailyTrend.dateKeys[idx];
-          var wName = dailyTrend.weekdayNames ? dailyTrend.weekdayNames[idx] : '';
-          var wkndBadge = dailyTrend.isWeekend && dailyTrend.isWeekend[idx] ? ' (Akhir Pekan)' : '';
-          var dateStr = dk ? (dk.day + ' ' + cfg.formatMonthYear(dk.year, dk.month)) : dailyTrend.days[idx];
-          var lines = [
-            '<strong>' + cfg.escapeHtml(wName) + ', ' + cfg.escapeHtml(dateStr) + wkndBadge + '</strong>'
-          ];
-          for (var i = 0; i < params.length; i++) {
-            var pr = params[i];
-            if (pr.seriesName === 'Sorotan Ekstrem') continue;
-            var val = pr.data && typeof pr.data === 'object' && 'value' in pr.data ? pr.data.value : pr.value;
-            var valStr = val == null ? 'Tidak ada data' : cfg.formatIDR(val);
-            lines.push(pr.marker + ' ' + cfg.escapeHtml(pr.seriesName) + ': <b>' + valStr + '</b>');
-          }
-          var det = dailyTrend.seriesBDetails[idx];
-          if (det && det.breakdown && det.breakdown.length > 0) {
-            lines.push('<span style="opacity:0.78;font-size:11px;">Basis 3 bln lalu (' + det.count + ' bln): ' + cfg.escapeHtml(det.breakdown.join(' | ')) + '</span>');
-          }
-          return lines.join('<br/>');
-        }
-      },
-      xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        splitLine: { show: false },
-        data: dailyTrend.days,
-        axisLine: { lineStyle: { color: th.axisLine } },
-        axisTick: { show: false },
-        axisLabel: { color: th.textMuted, fontSize: 10.5, interval: labelInterval, hideOverlap: true }
-      },
-      yAxis: {
-        type: 'value',
-        splitLine: { show: false },
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: {
-          color: th.textMuted,
-          fontSize: 10.5,
-          formatter: function (val) { return cfg.formatCompactIDR(val); }
-        }
-      },
-      series: [
+    // Rev26: series array is built first so the daily target overlay can sit
+    // right after the actual line without a null placeholder in the literal.
+    var dailySeries = [
         {
           name: 'Rata-rata 3 Bulan Lalu',
           type: 'line',
@@ -806,7 +776,119 @@
           tooltip: { show: false },
           data: extremePoints
         }
-      ]
+    ];
+    if (targetHasValues) {
+      // index 1 = Aktual Harian line, so the target overlay follows it.
+      dailySeries.splice(2, 0, {
+        name: 'Target Harian',
+        type: 'line',
+        smooth: false,
+        showSymbol: true,
+        symbol: 'circle',
+        symbolSize: 4,
+        z: 2,
+        lineStyle: { width: 1.8, type: 'dashed', color: th.accentAmber },
+        itemStyle: { color: th.accentAmber, borderColor: dotBorder, borderWidth: 1 },
+        data: targetCurve
+      });
+    }
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      grid: { left: 12, right: 16, top: 64, bottom: 26, containLabel: true },
+      legend: {
+        top: 0,
+        right: 4,
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        data: targetHasValues
+          ? ['Aktual Harian', 'Target Harian', 'Rata-rata 3 Bulan Lalu', 'MA 10 Hari']
+          : ['Aktual Harian', 'Rata-rata 3 Bulan Lalu', 'MA 10 Hari']
+      },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'line', lineStyle: { color: th.accentBlue, type: 'dashed', width: 1.2 } },
+        formatter: function (params) {
+          if (!params || !params.length) return '';
+          var idx = params[0].dataIndex;
+          var dk = dailyTrend.dateKeys[idx];
+          var wName = dailyTrend.weekdayNames ? dailyTrend.weekdayNames[idx] : '';
+          var wkndBadge = dailyTrend.isWeekend && dailyTrend.isWeekend[idx] ? ' (Akhir Pekan)' : '';
+          var dateStr = dk ? (dk.day + ' ' + cfg.formatMonthYear(dk.year, dk.month)) : dailyTrend.days[idx];
+          var lines = [
+            '<strong>' + cfg.escapeHtml(wName) + ', ' + cfg.escapeHtml(dateStr) + wkndBadge + '</strong>'
+          ];
+          // Rev26: Target Harian is printed as ONE line (target + pencapaian)
+          // right after the actual, so the figure is never repeated.
+          var targetParam = null;
+          for (var tpi = 0; tpi < params.length; tpi++) {
+            if (params[tpi].seriesName === 'Target Harian') { targetParam = params[tpi]; break; }
+          }
+          var targetInsertAt = -1;
+          for (var i = 0; i < params.length; i++) {
+            var pr = params[i];
+            if (pr.seriesName === 'Sorotan Ekstrem') continue;
+            if (pr.seriesName === 'Target Harian') continue;
+            var val = pr.data && typeof pr.data === 'object' && 'value' in pr.data ? pr.data.value : pr.value;
+            var valStr = val == null ? 'Tidak ada data' : cfg.formatIDR(val);
+            lines.push(pr.marker + ' ' + cfg.escapeHtml(pr.seriesName) + ': <b>' + valStr + '</b>');
+            if (targetInsertAt === -1 && pr.seriesName === 'Aktual Harian') {
+              targetInsertAt = lines.length;
+            }
+          }
+          if (targetHasValues && targetParam) {
+            var dayTarget = targetCurve[idx];
+            var dayActual = dailyTrend.seriesA[idx];
+            var tcDate = dt.trendTargetDates ? dt.trendTargetDates[idx] : null;
+            var tcElapsed = Boolean(dt.hasElapsed && tcDate && tcDate.isCalendarMonth &&
+              tcDate.day <= dt.latestDataDay);
+            if (dayTarget != null) {
+              var tgtLine = (targetParam.marker || '') + ' Target Harian: <b>' + cfg.formatIDR(dayTarget) + '</b>' +
+                (tcElapsed && dayTarget > 0
+                  ? ' \u00b7 pencapaian <b>' + cfg.formatPct((dayActual / dayTarget) * 100) + '</b>'
+                  : (tcElapsed
+                    ? ' \u00b7 target 0, pencapaian tidak dihitung'
+                    : ' \u00b7 hari mendatang'));
+              if (targetInsertAt >= 0) lines.splice(targetInsertAt, 0, tgtLine);
+              else lines.push(tgtLine);
+            }
+          } else if (dt && !dt.hasTarget) {
+            lines.push('<span style="opacity:0.78;font-size:11px;">Target harian tidak tersedia untuk ' +
+              cfg.escapeHtml(dt.fullLabel) + ' (Sheet Target kosong).</span>');
+          }
+          var det = dailyTrend.seriesBDetails[idx];
+          if (det && det.breakdown && det.breakdown.length > 0) {
+            lines.push('<span style="opacity:0.78;font-size:11px;">Basis 3 bln lalu (' + det.count + ' bln): ' + cfg.escapeHtml(det.breakdown.join(' | ')) + '</span>');
+          }
+          return lines.join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        splitLine: { show: false },
+        data: dailyTrend.days,
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: th.textMuted, fontSize: 10.5, interval: labelInterval, hideOverlap: true }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: th.textMuted,
+          fontSize: 10.5,
+          formatter: function (val) { return cfg.formatCompactIDR(val); }
+        }
+      },
+      series: dailySeries
     }, true);
   }
 
@@ -3304,6 +3386,243 @@
     }
   }
 
+  /* --------------------------------------------------------------------------
+     Rev26: "Target per Week" card in the Daily Target sub-tab. Weeks are the
+     exact Mon-Sun buckets of Sales by Week clipped to the month (Minggu 1..6).
+     target = sum of the calendar's effective daily targets for that week
+     (data-engine `weekly`, so it always adds up to the calendar total),
+     actual = elapsed days only (a fully future week stays null, the running
+     week sums elapsed days), achievement = actual vs the elapsed part of the
+     week target. Achievement % is a LINE on a secondary right axis: with at
+     most 6 weeks, labels over 12 bars collide, while the derived axis keeps the
+     rupiah bars and the percentage readable together.
+     -------------------------------------------------------------------------- */
+  function renderDailyTargetWeekly(dt) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var dom = document.getElementById('chart-s1-dt-week');
+    var emptyEl = document.getElementById('empty-s1-dt-week');
+    var subEl = document.getElementById('s1-dt-week-subtitle');
+    var badgeEl = document.getElementById('s1-dt-week-badge');
+    if (!dom || !emptyEl) return;
+
+    var weeks = dt && dt.hasTarget && Array.isArray(dt.weekly) && dt.weekly.length ? dt.weekly : null;
+    var hasAnyTarget = Boolean(weeks) && weeks.some(function (w) { return w.target > 0; });
+
+    function showEmpty(subtitleText) {
+      SPVDash.Exporter.disposeChart('chart-s1-dt-week');
+      dom.hidden = true;
+      emptyEl.hidden = false;
+      if (badgeEl) badgeEl.hidden = true;
+      if (subEl) subEl.textContent = subtitleText;
+    }
+
+    if (!weeks) {
+      showEmpty('Target mingguan dihitung dari target harian efektif; belum dapat ditampilkan karena target bulanan tidak tersedia.');
+      return;
+    }
+    if (!hasAnyTarget) {
+      showEmpty('Target bulanan ' + dt.fullLabel + ' bernilai 0 sehingga target mingguan tidak dapat dihitung.');
+      return;
+    }
+
+    dom.hidden = false;
+    emptyEl.hidden = true;
+
+    if (subEl) {
+      subEl.textContent = 'Target mingguan = jumlah target harian efektif pada minggu tersebut; aktual hanya menghitung hari yang sudah berjalan ' +
+        '(minggu mendatang tidak dihitung 0). Minggu mengikuti kalender Senin-Minggu yang dipotong pada batas bulan ' +
+        dt.fullLabel + ', bucket sama dengan grafik Sales by Week.';
+    }
+    if (badgeEl) {
+      var runningWeek = weeks.filter(function (w) { return w.isRunning; })[0];
+      if (dt.hasElapsed) {
+        badgeEl.hidden = false;
+        badgeEl.className = 'pill-chip pill-chip--info tabular-nums';
+        badgeEl.textContent = 'Data s/d hari ke-' + dt.latestDataDay + ' dari ' + dt.totalDays +
+          (runningWeek ? ' | ' + runningWeek.label + ' berjalan' : '');
+      } else {
+        badgeEl.hidden = true;
+      }
+    }
+
+    var chart = SPVDash.Exporter.getOrInitChart(dom, 'chart-s1-dt-week');
+
+    var xLabels = [];
+    var targetData = [];
+    var actualData = [];
+    var achData = [];
+    var achMax = 0;
+    for (var i = 0; i < weeks.length; i++) {
+      var w = weeks[i];
+      xLabels.push(w.label + (w.isRunning ? ' (berjalan)' : ''));
+      targetData.push(w.target);
+      actualData.push(w.actual);
+      achData.push(w.hasElapsed ? w.achPct : null);
+      if (w.hasElapsed && w.achPct != null && w.achPct > achMax) achMax = w.achPct;
+    }
+    var achAxisMax = achMax > 0 ? Math.max(100, Math.ceil(achMax / 25) * 25) : 100;
+
+    chart.setOption({
+      animationDuration: 240,
+      animationEasing: 'cubicOut',
+      grid: { left: 10, right: 14, top: 34, bottom: 26, containLabel: true },
+      legend: {
+        top: 0,
+        right: 4,
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        data: ['Target', 'Aktual', 'Pencapaian']
+      },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'shadow' },
+        formatter: function (params) {
+          var idx = params && params.length ? params[0].dataIndex : 0;
+          var wk = weeks[idx];
+          if (!wk) return '';
+          var lines = [
+            '<strong>' + cfg.escapeHtml(wk.label) + (wk.isRunning ? ' - berjalan' : '') + '</strong>',
+            '<span style="opacity:.78">' + cfg.escapeHtml(wk.rangeLabel) + ' (' + wk.dayCount + ' hari)</span>',
+            'Target: <b>' + cfg.formatIDR(wk.target) + '</b>',
+            'Aktual: ' + (wk.actual == null
+              ? 'belum ada data (minggu mendatang)'
+              : '<b>' + cfg.formatIDR(wk.actual) + '</b>')
+          ];
+          if (wk.hasElapsed) {
+            lines.push('Pencapaian: ' + (wk.achPct != null
+              ? '<b>' + cfg.formatPct(wk.achPct) + '</b>'
+              : 'target berjalan 0'));
+            if (wk.isRunning) {
+              lines.push('<span style="opacity:.78">Minggu berjalan: ' + wk.elapsedDayCount + ' dari ' +
+                wk.dayCount + ' hari, target berjalan ' + cfg.formatCompactIDR(wk.elapsedTarget) +
+                ' dari target minggu penuh ' + cfg.formatCompactIDR(wk.target) + '.</span>');
+            }
+          } else {
+            lines.push('Pencapaian: belum dapat dihitung (minggu mendatang)');
+          }
+          return lines.join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        splitLine: { show: false },
+        data: xLabels,
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 600, fontSize: 10.5 }
+      },
+      yAxis: [
+        {
+          type: 'value',
+          splitLine: { show: false },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: {
+            color: th.textMuted,
+            fontSize: 10.5,
+            formatter: function (val) { return cfg.formatCompactIDR(val); }
+          }
+        },
+        {
+          type: 'value',
+          min: 0,
+          max: achAxisMax,
+          splitLine: { show: false },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: {
+            color: th.textMuted,
+            fontSize: 10.5,
+            formatter: function (val) { return cfg.formatPct(val); }
+          }
+        }
+      ],
+      series: [
+        {
+          name: 'Target',
+          type: 'bar',
+          barMaxWidth: 30,
+          itemStyle: {
+            borderRadius: [8, 8, 0, 0],
+            color: verticalGradient(
+              hexToRgba(th.accentAmberAlt, th.isDark ? 0.42 : 0.38),
+              hexToRgba(th.accentAmber, th.isDark ? 0.10 : 0.12)
+            ),
+            borderColor: hexToRgba(th.accentAmber, 0.55),
+            borderWidth: 1
+          },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 5,
+            color: th.textSecondary,
+            fontWeight: 700,
+            fontSize: 9.5,
+            formatter: function (p) {
+              return p.value ? compactNoRp(p.value) : '';
+            }
+          },
+          data: targetData
+        },
+        {
+          name: 'Aktual',
+          type: 'bar',
+          barMaxWidth: 30,
+          z: 2,
+          itemStyle: {
+            borderRadius: [8, 8, 0, 0],
+            color: verticalGradient(
+              th.isDark ? '#7CC0FF' : '#3B82F6',
+              hexToRgba(th.accentBlue, th.isDark ? 0.26 : 0.34)
+            )
+          },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 5,
+            color: th.textPrimary,
+            fontWeight: 700,
+            fontSize: 9.5,
+            formatter: function (p) {
+              return p.value == null ? '' : compactNoRp(p.value);
+            }
+          },
+          data: actualData
+        },
+        {
+          name: 'Pencapaian',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: false,
+          z: 3,
+          symbol: 'circle',
+          symbolSize: 7,
+          lineStyle: { width: 1.8, color: th.accentEmerald },
+          itemStyle: { color: th.accentEmerald, borderColor: th.cardBgSolid, borderWidth: 1.5 },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            color: th.accentEmerald,
+            fontWeight: 800,
+            fontSize: 9.5,
+            formatter: function (p) {
+              return p.value == null ? '' : cfg.formatPct(p.value);
+            }
+          },
+          tooltip: { show: false },
+          connectNulls: false,
+          data: achData
+        }
+      ]
+    }, true);
+  }
+
   // Rev24: Indonesian decimal comma for the holiday multiplier (2 decimals).
   function formatMultiplierId(mult) {
     if (mult == null || !Number.isFinite(Number(mult))) return '-';
@@ -3378,7 +3697,7 @@
       renderBrandAchievementChart(data.brandAchievement);
       renderBrandHeatmapChart(data.brandHeatmap);
     } else if (active === 'trend') {
-      renderChart2DailyTrend(data.dailyTrend);
+      renderChart2DailyTrend(data.dailyTrend, data.dailyTarget);
       renderMonthlyTrendChart(data.monthlyTrend, data.compare);
       renderWeeklySalesChart(data.weeklySales, data.compare);
       renderChart3DayOfWeek(data.dayOfWeek, data.dayOfWeekSummary, data.compare);
@@ -3387,6 +3706,7 @@
       renderChart4AttachRate(data.attachRate);
     } else if (active === 'dailytarget') {
       renderDailyTarget(data.dailyTarget);
+      renderDailyTargetWeekly(data.dailyTarget);
     } else {
       renderAchievementChart(data.achievement);
       renderChart5StoreContribution(data.storeContribution);
@@ -3578,7 +3898,7 @@
       hiBtn.addEventListener('click', function () {
         if (!lastSectionData || !lastSectionData.dailyTrend.highestDay) return;
         state.dailyHighlight = state.dailyHighlight === 'high' ? null : 'high';
-        renderChart2DailyTrend(lastSectionData.dailyTrend);
+        renderChart2DailyTrend(lastSectionData.dailyTrend, lastSectionData.dailyTarget);
       });
     }
 
@@ -3586,7 +3906,7 @@
       loBtn.addEventListener('click', function () {
         if (!lastSectionData || !lastSectionData.dailyTrend.lowestDay) return;
         state.dailyHighlight = state.dailyHighlight === 'low' ? null : 'low';
-        renderChart2DailyTrend(lastSectionData.dailyTrend);
+        renderChart2DailyTrend(lastSectionData.dailyTrend, lastSectionData.dailyTarget);
       });
     }
 
