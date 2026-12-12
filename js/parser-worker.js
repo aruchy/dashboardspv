@@ -1334,6 +1334,7 @@
     var paymentYearsSet = Object.create(null);
     var paymentMonthsByYearSet = Object.create(null);
     var paymentAggMap = Object.create(null);
+    var paymentWeeklyAggMap = Object.create(null);
     var matchedPayRows = [];
     var matchedOrderSet = Object.create(null);
 
@@ -1364,6 +1365,19 @@
       }
       pAgg[5] += amount;
       pAgg[6] += 1;
+
+      // Weekly cube row: [year, month, weekStartYmd, storeId, jenisId, bankId, amount, txCount]
+      // Week = Monday-start calendar week (Mon-Sun). All jenis are aggregated here;
+      // the Micro Finance scope is applied later by the data engine.
+      var weekStartYmd = getCalendarWeekInfo(dt.utcMs).key;
+      var wKey = dt.y + '|' + dt.m + '|' + weekStartYmd + '|' + pStoreId + '|' + jenisId + '|' + bankId;
+      var wAgg = paymentWeeklyAggMap[wKey];
+      if (!wAgg) {
+        wAgg = [dt.y, dt.m, weekStartYmd, pStoreId, jenisId, bankId, 0, 0];
+        paymentWeeklyAggMap[wKey] = wAgg;
+      }
+      wAgg[6] += amount;
+      wAgg[7] += 1;
 
       var hasPayOrd = Boolean(presentOpt && presentOpt['No Pesanan']);
       var payOrdNo = hasPayOrd ? cleanDisplay(slots[7]) : '';
@@ -1708,6 +1722,7 @@
       stockAgg: stockAggArr,
       targets: targets,
       paymentAgg: Object.values(paymentAggMap),
+      paymentWeeklyAgg: Object.values(paymentWeeklyAggMap),
       paymentOrderSku2: Object.values(paymentOrderSku2Map)
     };
   }

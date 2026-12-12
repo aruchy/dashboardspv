@@ -3684,39 +3684,92 @@
         return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
       });
 
-    var mfSku2Amount = Object.create(null);
-    var mfSku2Total = 0;
-    var poCube = dataset.paymentOrderSku2 || [];
-    if (mfJenisId !== -1) {
-      for (var pi = 0; pi < poCube.length; pi++) {
-        var pr = poCube[pi];
-        if (pr[0] !== year || !monthSet[pr[1]]) continue;
-        if (storeId !== -1 && pr[2] !== storeId) continue;
-        if (pr[3] !== mfJenisId) continue;
-        var s2Id = pr[5];
-        mfSku2Amount[s2Id] = (mfSku2Amount[s2Id] || 0) + pr[6];
-        mfSku2Total += pr[6];
+    // Weekly Micro Finance trend per provider. Requires the paymentWeeklyAgg cube,
+    // which is absent from datasets cached before this cube existed.
+    var weeklyCube = dataset.paymentWeeklyAgg;
+    var hasWeeklyData = Array.isArray(weeklyCube) && weeklyCube.length > 0;
+    var weeklyWeeks = [];
+    var weeklyProviders = [];
+
+    if (hasWeeklyData) {
+      var weekTotalAmount = Object.create(null);
+      var weekTotalTx = Object.create(null);
+      var provWeekAmount = Object.create(null);
+      var provWeekTx = Object.create(null);
+      var weekKeysSet = Object.create(null);
+
+      for (var wi = 0; wi < weeklyCube.length; wi++) {
+        var wr = weeklyCube[wi];
+        if (wr[0] !== year || !monthSet[wr[1]]) continue;
+        if (storeId !== -1 && wr[3] !== storeId) continue;
+        if (mfJenisId === -1 || wr[4] !== mfJenisId) continue;
+
+        var wKeyStr = wr[2];
+        var wBankId = wr[5];
+        var wAmt = wr[6];
+        var wTx = wr[7];
+
+        weekKeysSet[wKeyStr] = true;
+        weekTotalAmount[wKeyStr] = (weekTotalAmount[wKeyStr] || 0) + wAmt;
+        weekTotalTx[wKeyStr] = (weekTotalTx[wKeyStr] || 0) + wTx;
+
+        if (!provWeekAmount[wBankId]) {
+          provWeekAmount[wBankId] = Object.create(null);
+          provWeekTx[wBankId] = Object.create(null);
+        }
+        provWeekAmount[wBankId][wKeyStr] = (provWeekAmount[wBankId][wKeyStr] || 0) + wAmt;
+        provWeekTx[wBankId][wKeyStr] = (provWeekTx[wBankId][wKeyStr] || 0) + wTx;
       }
+
+      weeklyWeeks = Object.keys(weekKeysSet).sort().map(function (key) {
+        var startParts = key.split('-').map(Number);
+        var startMs = Date.UTC(startParts[0], startParts[1] - 1, startParts[2]);
+        var endMs = startMs + 6 * 86400000;
+        var endDt = new Date(endMs);
+        var endYmd = endDt.getUTCFullYear() + '-' +
+          (endDt.getUTCMonth() + 1 < 10 ? '0' : '') + (endDt.getUTCMonth() + 1) + '-' +
+          (endDt.getUTCDate() < 10 ? '0' : '') + endDt.getUTCDate();
+        return {
+          key: key,
+          startYmd: key,
+          endYmd: endYmd,
+          startMs: startMs,
+          endMs: endMs,
+          label: startParts[2] + ' ' + (cfg.MONTH_NAMES_ID[startParts[1] - 1] || String(startParts[1])),
+          fullLabel: cfg.formatShortDateRange(key, endYmd),
+          totalAmount: weekTotalAmount[key] || 0,
+          totalTx: weekTotalTx[key] || 0
+        };
+      });
+
+      weeklyProviders = Object.keys(provWeekAmount)
+        .map(function (idStr) {
+          var rowAmounts = provWeekAmount[idStr];
+          var rowTx = provWeekTx[idStr];
+          var total = 0;
+          var totalTx = 0;
+          Object.keys(rowAmounts).forEach(function (k) { total += rowAmounts[k]; });
+          Object.keys(rowTx).forEach(function (k) { totalTx += rowTx[k]; });
+          return {
+            name: nameOf(bankNameById, idStr),
+            total: total,
+            totalTx: totalTx,
+            amounts: weeklyWeeks.map(function (w) { return rowAmounts[w.key] || 0; }),
+            txCounts: weeklyWeeks.map(function (w) { return rowTx[w.key] || 0; })
+          };
+        })
+        .filter(function (p) { return p.totalTx > 0 || p.total !== 0; })
+        .sort(function (a, b) {
+          if (b.total !== a.total) return b.total - a.total;
+          return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+        });
     }
 
-    var sku2List = dataset.sku2List || [];
-    var topSku2 = Object.keys(mfSku2Amount)
-      .map(function (idStr) {
-        var idNum = Number(idStr);
-        var meta = idNum !== -1 && sku2List[idNum] ? sku2List[idNum] : null;
-        var amt = mfSku2Amount[idStr];
-        return {
-          name: meta ? meta.name : '(Tanpa SKU 2)',
-          amount: amt,
-          sharePct: mfSku2Total > 0 ? (amt / mfSku2Total) * 100 : 0
-        };
-      })
-      .filter(function (item) { return item.amount > 0; })
-      .sort(function (a, b) {
-        if (b.amount !== a.amount) return b.amount - a.amount;
-        return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
-      })
-      .slice(0, 5);
+    var weekly = {
+      hasWeeklyData: hasWeeklyData,
+      weeks: weeklyWeeks,
+      providers: weeklyProviders
+    };
 
     return {
       totalAmount: totalAmount,
@@ -3726,7 +3779,7 @@
       monthly: monthly,
       providers: providers,
       stores: stores,
-      topSku2: topSku2,
+      weekly: weekly,
       totalPaymentAmount: totalPaymentAmount
     };
   }

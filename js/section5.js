@@ -520,9 +520,14 @@
     var storeWrap = document.getElementById('s5-mf-store-wrap');
     var storeBody = document.getElementById('s5-mf-store-body');
     var storeEmptyEl = document.getElementById('empty-s5-mf-store');
-    var sku2Wrap = document.getElementById('s5-mf-sku2-wrap');
-    var sku2Body = document.getElementById('s5-mf-sku2-body');
-    var sku2EmptyEl = document.getElementById('empty-s5-mf-sku2');
+    var weeklyDom = document.getElementById('chart-s5-mf-weekly');
+    var weeklyEmptyEl = document.getElementById('empty-s5-mf-weekly');
+    var weeklyFootnoteEl = document.getElementById('s5-mf-weekly-footnote');
+
+    var WEEKLY_MISSING_TITLE = 'Data tersimpan belum memiliki rincian mingguan';
+    var WEEKLY_MISSING_DESC = 'Upload ulang file Excel satu kali untuk menampilkan tren mingguan per provider.';
+    var WEEKLY_EMPTY_TITLE = 'Tren mingguan Micro Finance kosong';
+    var WEEKLY_EMPTY_DESC = 'Tidak ada Micro Finance mingguan pada filter ini.';
 
     var totalAmount = mf ? mf.totalAmount : 0;
     var totalTx = mf ? mf.totalTx : 0;
@@ -532,7 +537,7 @@
     var monthly = (mf && mf.monthly) || [];
     var providers = (mf && mf.providers) || [];
     var stores = (mf && mf.stores) || [];
-    var topSku2 = (mf && mf.topSku2) || [];
+    var weekly = (mf && mf.weekly) || null;
 
     if (kpiAmountEl) kpiAmountEl.textContent = cfg.formatIDR(totalAmount);
     if (kpiShareEl) kpiShareEl.textContent = cfg.formatPct(sharePct);
@@ -561,7 +566,7 @@
       chart.setOption({
         animationDuration: 260,
         animationEasing: 'cubicOut',
-        grid: { left: 10, right: 30, top: 40, bottom: 26, containLabel: true },
+        grid: { left: 10, right: 30, top: 54, bottom: 26, containLabel: true },
         tooltip: {
           trigger: 'axis',
           backgroundColor: th.tooltipBg,
@@ -609,8 +614,6 @@
           },
           {
             type: 'value',
-            name: '%',
-            nameTextStyle: { color: th.textMuted, fontSize: 10 },
             min: 0,
             splitLine: { show: false },
             axisLine: { show: false },
@@ -632,12 +635,13 @@
             label: {
               show: true,
               position: 'insideTop',
-              distance: 6,
+              distance: 12,
               color: th.isDark ? '#082F49' : '#FFFFFF',
               fontWeight: 800,
               fontSize: 10.5,
               formatter: function (p) { return cfg.formatCompactIDR(p.value); }
             },
+            labelLayout: { moveOverlap: 'shiftY' },
             data: ordered.map(function (r) { return r.mfAmount; })
           },
           {
@@ -652,12 +656,16 @@
             label: {
               show: true,
               position: 'top',
-              distance: 8,
+              distance: 12,
               color: lineColor,
+              backgroundColor: th.cardBgSolid,
+              padding: [2, 5],
+              borderRadius: 6,
               fontWeight: 700,
               fontSize: 10.5,
               formatter: function (p) { return cfg.formatPct(p.value); }
             },
+            labelLayout: { moveOverlap: 'shiftY' },
             data: ordered.map(function (r) { return Number(r.sharePct.toFixed(2)); })
           }
         ]
@@ -693,18 +701,150 @@
     if (storeWrap) storeWrap.hidden = !stores.length;
     if (storeEmptyEl) storeEmptyEl.hidden = Boolean(stores.length);
 
-    // Top 5 SKU 2 via Micro Finance
-    if (sku2Body) {
-      sku2Body.innerHTML = topSku2.map(function (r) {
-        return '<tr>' +
-          '<td>' + cfg.escapeHtml(r.name) + '</td>' +
-          '<td class="num tabular-nums">' + cfg.formatIDR(r.amount) + '</td>' +
-          '<td class="num tabular-nums">' + cfg.formatPct(r.sharePct) + '</td>' +
-          '</tr>';
-      }).join('');
+    renderMicroFinanceWeekly(weekly, weeklyDom, weeklyEmptyEl, weeklyFootnoteEl, th, cfg, {
+      missingTitle: WEEKLY_MISSING_TITLE,
+      missingDesc: WEEKLY_MISSING_DESC,
+      emptyTitle: WEEKLY_EMPTY_TITLE,
+      emptyDesc: WEEKLY_EMPTY_DESC
+    });
+  }
+
+  // Tren Mingguan Micro Finance per Provider: one line per Nama Bank, x = Mon-Sun week.
+  function renderMicroFinanceWeekly(weekly, dom, emptyEl, footnoteEl, th, cfg, texts) {
+    var CHART_ID = 'chart-s5-mf-weekly';
+    var weeks = (weekly && weekly.weeks) || [];
+    var providers = (weekly && weekly.providers) || [];
+    var hasWeeklyData = Boolean(weekly && weekly.hasWeeklyData);
+
+    function showEmpty(title, desc) {
+      SPVDash.Exporter.disposeChart(CHART_ID);
+      if (dom) dom.hidden = true;
+      if (emptyEl) {
+        var titleEl = emptyEl.querySelector('.empty-state-title');
+        var descEl = emptyEl.querySelector('.empty-state-desc');
+        if (titleEl) titleEl.textContent = title;
+        if (descEl) descEl.textContent = desc;
+        emptyEl.hidden = false;
+      }
+      if (footnoteEl) footnoteEl.hidden = true;
     }
-    if (sku2Wrap) sku2Wrap.hidden = !topSku2.length;
-    if (sku2EmptyEl) sku2EmptyEl.hidden = Boolean(topSku2.length);
+
+    if (!hasWeeklyData) {
+      showEmpty(texts.missingTitle, texts.missingDesc);
+      return;
+    }
+    if (!weeks.length || !providers.length) {
+      showEmpty(texts.emptyTitle, texts.emptyDesc);
+      return;
+    }
+
+    if (dom) dom.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
+    if (footnoteEl) footnoteEl.hidden = false;
+
+    var chart = SPVDash.Exporter.getOrInitChart(dom, CHART_ID);
+    if (!chart) return;
+
+    // Palette cycles theme accents (readable on both dark and light).
+    var palette = [
+      th.accentCyan, th.accentAmberAlt, th.accentEmerald, th.accentViolet,
+      th.accentRose, th.accentBlue, th.accentGold, th.mutedLine
+    ];
+
+    var weekLabels = weeks.map(function (w) { return w.label; });
+    var legendRowEstimate = Math.ceil(Math.min(providers.length, palette.length) / 3) * 16;
+
+    var series = providers.map(function (p, i) {
+      var color = palette[i % palette.length];
+      return {
+        name: p.name,
+        type: 'line',
+        smooth: false,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2, color: color },
+        itemStyle: { color: color, borderColor: th.isDark ? '#0C1A32' : '#FFFFFF', borderWidth: 1.5 },
+        emphasis: { focus: 'series' },
+        data: p.amounts
+      };
+    });
+
+    chart.setOption({
+      animationDuration: 260,
+      animationEasing: 'cubicOut',
+      grid: { left: 10, right: 22, top: Math.max(36, legendRowEstimate + 18), bottom: 26, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: th.tooltipBg,
+        borderColor: th.tooltipBorder,
+        textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        axisPointer: { type: 'line' },
+        formatter: function (params) {
+          var list = params || [];
+          if (!list.length) return '';
+          var idx = list[0].dataIndex;
+          var wk = weeks[idx];
+          if (!wk) return '';
+
+          var rows = providers.map(function (p, i) {
+            return {
+              name: p.name,
+              color: palette[i % palette.length],
+              amount: p.amounts[idx] || 0,
+              prev: idx > 0 ? (p.amounts[idx - 1] || 0) : null
+            };
+          }).sort(function (a, b) { return b.amount - a.amount; });
+
+          var html = '<strong>' + cfg.escapeHtml(wk.fullLabel) + '</strong>';
+          rows.forEach(function (r) {
+            html += '<br/><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' +
+              r.color + ';margin-right:5px;"></span>' + cfg.escapeHtml(r.name) +
+              ': <b>' + cfg.formatIDR(r.amount) + '</b>';
+            if (r.prev === null) return;
+            var delta = r.amount - r.prev;
+            var sign = delta > 0 ? '+' : (delta < 0 ? '-' : '');
+            var deltaText = sign + cfg.formatIDR(Math.abs(delta));
+            if (r.prev !== 0) {
+              deltaText += ' (' + cfg.formatSignedPct((delta / Math.abs(r.prev)) * 100) + ')';
+            }
+            html += ' <span style="opacity:0.78;">' + deltaText + '</span>';
+          });
+          return html;
+        }
+      },
+      legend: {
+        type: 'scroll',
+        top: 0,
+        left: 0,
+        right: 0,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: th.textSecondary, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        pageTextStyle: { color: th.textMuted, fontSize: 10 },
+        data: providers.map(function (p) { return p.name; })
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        splitLine: { show: false },
+        data: weekLabels,
+        axisLine: { lineStyle: { color: th.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { interval: 0, hideOverlap: true, color: th.textPrimary, fontWeight: 700, fontSize: 10.5 }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: th.textMuted,
+          fontSize: 10.5,
+          formatter: function (v) { return cfg.formatCompactIDR(v); }
+        }
+      },
+      series: series
+    }, true);
   }
 
   function renderAllVisuals(data) {
@@ -722,6 +862,7 @@
       SPVDash.Exporter.disposeChart('chart-s5-monthly');
       SPVDash.Exporter.disposeChart('chart-s5-bank');
       SPVDash.Exporter.disposeChart('chart-s5-mf-trend');
+      SPVDash.Exporter.disposeChart('chart-s5-mf-weekly');
       SPVDash.Exporter.disposeChart('chart-s5-sku2');
       return;
     }
