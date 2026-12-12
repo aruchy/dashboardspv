@@ -2460,6 +2460,13 @@ a {
   border: 2px solid var(--primary);
 }
 
+/* Rev27: holiday/cuti bersama legend swatch mirrors the cell frame. */
+.s1-dt-legend-swatch--holiday {
+  background-color: transparent;
+  border: 2px solid var(--warning);
+  box-shadow: inset 0 0 0 1px var(--warning);
+}
+
 .s1-dt-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -2580,7 +2587,7 @@ a {
   display: block;
   flex: 0 1 auto;
   margin-left: auto;
-  font-size: 23cqi; /* Rev25: ~25% of cell width, top-right; short label without Rp fits beside the date */
+  font-size: 25px; /* Rev27: fixed 25px, top-right */
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.03em;
@@ -5514,6 +5521,7 @@ a {
                       <span class="s1-dt-legend-item"><span class="s1-dt-legend-swatch s1-dt-legend-swatch--past" aria-hidden="true"></span>Hari berjalan (redup): target + aktual &amp; %</span>
                       <span class="s1-dt-legend-item"><span class="s1-dt-legend-swatch s1-dt-legend-swatch--future" aria-hidden="true"></span>Hari mendatang (terang): target</span>
                       <span class="s1-dt-legend-item"><span class="s1-dt-legend-swatch s1-dt-legend-swatch--today" aria-hidden="true"></span>Hari ini</span>
+                      <span class="s1-dt-legend-item"><span class="s1-dt-legend-swatch s1-dt-legend-swatch--holiday" aria-hidden="true"></span>Hari Libur / Cuti Bersama (frame oranye, nama saat hover)</span>
                     </div>
                   </div>
 

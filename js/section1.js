@@ -779,16 +779,30 @@
     ];
     if (targetHasValues) {
       // index 1 = Aktual Harian line, so the target overlay follows it.
+      // Rev27: target line styled like Aktual Harian, solid red.
       dailySeries.splice(2, 0, {
         name: 'Target Harian',
         type: 'line',
-        smooth: false,
-        showSymbol: true,
+        smooth: 0.45,
+        showSymbol: false,
         symbol: 'circle',
-        symbolSize: 4,
+        symbolSize: 7,
         z: 2,
-        lineStyle: { width: 1.8, type: 'dashed', color: th.accentAmber },
-        itemStyle: { color: th.accentAmber, borderColor: dotBorder, borderWidth: 1 },
+        lineStyle: {
+          width: 2.2,
+          color: '#ef4444',
+          shadowColor: th.isDark ? 'rgba(239, 68, 68, 0.36)' : 'rgba(220, 38, 38, 0.16)',
+          shadowBlur: 10
+        },
+        itemStyle: { color: '#ef4444', borderColor: dotBorder, borderWidth: 1.5 },
+        areaStyle: {
+          color: {
+            type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: th.isDark
+              ? [{ offset: 0, color: 'rgba(239, 68, 68, 0.20)' }, { offset: 1, color: 'rgba(239, 68, 68, 0)' }]
+              : [{ offset: 0, color: 'rgba(220, 38, 38, 0.14)' }, { offset: 1, color: 'rgba(220, 38, 38, 0)' }]
+          }
+        },
         data: targetCurve
       });
     }
