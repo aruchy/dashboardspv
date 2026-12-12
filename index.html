@@ -6179,7 +6179,7 @@ a {
               <div class="section-heading-group">
                 <span class="section-kicker">SECTION 5</span>
                 <h2 id="s5-heading" class="section-title">Payment</h2>
-                <p class="section-desc">Total Amount pembayaran per bulan terpilih, porsi kontribusi Nama Bank, serta Top 10 SKU 2 DEVICE by Order Payment Amount.</p>
+                <p class="section-desc">Total Amount pembayaran per bulan terpilih, porsi kontribusi Nama Bank, Analisa Micro Finance (tren, penetrasi, provider, dan SKU 2), serta Top 10 SKU 2 DEVICE by Order Payment Amount.</p>
               </div>
               <div class="section-controls-wrap no-export">
                 <div class="section-mobile-bar">
@@ -6267,6 +6267,156 @@ a {
                   </div>
                 </article>
               </div>
+
+              <!-- Analisa Micro Finance: terkunci pada Jenis Micro Finance, hanya mengikuti filter global -->
+              <article id="s5-mf-panel" class="chart-card" style="margin-top:16px;" aria-labelledby="s5-mf-heading">
+                <div class="chart-card-head">
+                  <div>
+                    <h3 id="s5-mf-heading" class="chart-title">Analisa Micro Finance</h3>
+                    <p id="s5-mf-subtitle" class="chart-subtitle">Mengikuti filter global Tahun, Bulan, dan Toko; tidak terpengaruh filter Jenis dan Nama Bank di atas.</p>
+                  </div>
+                  <span id="s5-mf-scope-chip" class="pill-chip pill-chip--info tabular-nums">-</span>
+                </div>
+
+                <div class="kpi-grid kpi-grid--4" style="margin-bottom:16px;">
+                  <div class="kpi-card kpi-card--featured">
+                    <div class="kpi-head">
+                      <span class="kpi-label">Total Micro Finance</span>
+                      <span class="kpi-dot kpi-dot--cyan" aria-hidden="true"></span>
+                    </div>
+                    <div id="s5-mf-kpi-amount" class="kpi-value tabular-nums">Rp 0</div>
+                    <span class="kpi-sub">Nominal pembayaran Jenis Micro Finance</span>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-head">
+                      <span class="kpi-label">Porsi dari Total Payment</span>
+                      <span class="kpi-dot kpi-dot--amber" aria-hidden="true"></span>
+                    </div>
+                    <div id="s5-mf-kpi-share" class="kpi-value tabular-nums">0,0%</div>
+                    <span id="s5-mf-kpi-share-sub" class="kpi-sub tabular-nums">-</span>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-head">
+                      <span class="kpi-label">Jumlah Transaksi MF</span>
+                      <span class="kpi-dot kpi-dot--emerald" aria-hidden="true"></span>
+                    </div>
+                    <div id="s5-mf-kpi-tx" class="kpi-value tabular-nums">0 transaksi</div>
+                    <span class="kpi-sub">Akumulasi baris Payment Jenis Micro Finance</span>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-head">
+                      <span class="kpi-label">Rata-rata per Transaksi</span>
+                      <span class="kpi-dot kpi-dot--violet" aria-hidden="true"></span>
+                    </div>
+                    <div id="s5-mf-kpi-avg" class="kpi-value tabular-nums">Rp 0</div>
+                    <span class="kpi-sub">Total Micro Finance dibagi jumlah transaksi</span>
+                  </div>
+                </div>
+
+                <div id="s5-mf-empty" class="empty-state" hidden>
+                  <p class="empty-state-title">Tidak ada transaksi Micro Finance</p>
+                  <p class="empty-state-desc">Filter global Tahun, Bulan, dan Toko yang aktif tidak menghasilkan pembayaran dengan Jenis Micro Finance.</p>
+                </div>
+
+                <div class="two-col-grid">
+                  <article class="chart-card">
+                    <div class="chart-card-head">
+                      <div>
+                        <h4 class="chart-title">Tren dan Penetrasi Micro Finance per Bulan</h4>
+                        <p class="chart-subtitle">Kolom = Amount Micro Finance (IDR), garis = porsi Micro Finance terhadap Total Payment bulan tersebut (%)</p>
+                      </div>
+                    </div>
+                    <div id="chart-s5-mf-trend" class="chart-box chart-box--tall" data-chart-id="chart-s5-mf-trend" role="img" aria-label="Tren Amount dan penetrasi Micro Finance per bulan"></div>
+                    <div id="empty-s5-mf-trend" class="empty-state" hidden>
+                      <p class="empty-state-title">Tren Micro Finance kosong</p>
+                      <p class="empty-state-desc">Belum ada nominal Micro Finance pada bulan terpilih.</p>
+                    </div>
+                  </article>
+
+                  <article class="chart-card">
+                    <div class="chart-card-head">
+                      <div>
+                        <h4 class="chart-title">Kontribusi Provider Micro Finance</h4>
+                        <p class="chart-subtitle">Nama Bank di dalam Jenis Micro Finance pada filter global yang aktif</p>
+                      </div>
+                    </div>
+                    <div id="s5-mf-provider-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                      <table class="data-table">
+                        <thead>
+                          <tr>
+                            <th>Provider</th>
+                            <th class="num">Amount</th>
+                            <th class="num">Porsi MF</th>
+                            <th class="num">Transaksi</th>
+                            <th class="num">Rata-rata/Transaksi</th>
+                          </tr>
+                        </thead>
+                        <tbody id="s5-mf-provider-body"></tbody>
+                      </table>
+                    </div>
+                    <div id="empty-s5-mf-provider" class="empty-state" hidden>
+                      <p class="empty-state-title">Provider Micro Finance kosong</p>
+                      <p class="empty-state-desc">Tidak ada Nama Bank dengan pembayaran Micro Finance pada filter global ini.</p>
+                    </div>
+                    <div id="s5-mf-provider-footnote" class="unpriced-footnote tabular-nums">Porsi MF dihitung terhadap Total Micro Finance; rata-rata per transaksi = Amount dibagi jumlah transaksi.</div>
+                  </article>
+                </div>
+
+                <div class="two-col-grid" style="margin-top:16px;">
+                  <article class="chart-card">
+                    <div class="chart-card-head">
+                      <div>
+                        <h4 class="chart-title">Penetrasi Micro Finance per Toko</h4>
+                        <p class="chart-subtitle">Porsi Amount Micro Finance terhadap Total Payment masing-masing toko pada periode yang sama</p>
+                      </div>
+                    </div>
+                    <div id="s5-mf-store-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                      <table class="data-table">
+                        <thead>
+                          <tr>
+                            <th>Toko</th>
+                            <th class="num">Amount MF</th>
+                            <th class="num">Porsi dari Payment Toko</th>
+                            <th class="num">Transaksi MF</th>
+                          </tr>
+                        </thead>
+                        <tbody id="s5-mf-store-body"></tbody>
+                      </table>
+                    </div>
+                    <div id="empty-s5-mf-store" class="empty-state" hidden>
+                      <p class="empty-state-title">Penetrasi per toko kosong</p>
+                      <p class="empty-state-desc">Tidak ada toko dengan pembayaran pada filter global ini.</p>
+                    </div>
+                    <div id="s5-mf-store-footnote" class="unpriced-footnote tabular-nums">Penyebut porsi = Total Payment seluruh Jenis milik toko tersebut pada periode yang sama.</div>
+                  </article>
+
+                  <article class="chart-card">
+                    <div class="chart-card-head">
+                      <div>
+                        <h4 class="chart-title">Top 5 SKU 2 via Micro Finance</h4>
+                        <p class="chart-subtitle">Atribusi Payment Micro Finance ke SKU 2 DEVICE lewat join No Pesanan</p>
+                      </div>
+                    </div>
+                    <div id="s5-mf-sku2-wrap" class="data-table-wrap data-table-wrap--scroll10">
+                      <table class="data-table">
+                        <thead>
+                          <tr>
+                            <th>SKU 2</th>
+                            <th class="num">Amount</th>
+                            <th class="num">Porsi</th>
+                          </tr>
+                        </thead>
+                        <tbody id="s5-mf-sku2-body"></tbody>
+                      </table>
+                    </div>
+                    <div id="empty-s5-mf-sku2" class="empty-state" hidden>
+                      <p class="empty-state-title">Tidak ada SKU 2 via Micro Finance</p>
+                      <p class="empty-state-desc">Tidak terdapat order DEVICE ber-Payment Micro Finance yang cocok pada filter global ini.</p>
+                    </div>
+                    <div id="s5-mf-sku2-footnote" class="unpriced-footnote tabular-nums">Metode: join No Pesanan DEVICE dengan sheet Payment (sama seperti kartu Top 10 SKU 2); porsi dihitung terhadap total atribusi SKU 2 Micro Finance.</div>
+                  </article>
+                </div>
+              </article>
 
               <!-- Item 13: Top 10 SKU 2 by Order Payment Amount (DEVICE join via No Pesanan) -->
               <article class="chart-card" style="margin-top:16px;">

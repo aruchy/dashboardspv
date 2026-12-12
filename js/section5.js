@@ -499,10 +499,219 @@
     }, true);
   }
 
+  // Analisa Micro Finance: follows ONLY the global filter (year/months/store).
+  function renderMicroFinance(data) {
+    var cfg = SPVDash.Config;
+    var th = cfg.getChartTheme();
+    var mf = (data && data.microFinance) || null;
+
+    var kpiAmountEl = document.getElementById('s5-mf-kpi-amount');
+    var kpiShareEl = document.getElementById('s5-mf-kpi-share');
+    var kpiShareSubEl = document.getElementById('s5-mf-kpi-share-sub');
+    var kpiTxEl = document.getElementById('s5-mf-kpi-tx');
+    var kpiAvgEl = document.getElementById('s5-mf-kpi-avg');
+    var scopeChipEl = document.getElementById('s5-mf-scope-chip');
+    var emptyEl = document.getElementById('s5-mf-empty');
+    var trendDom = document.getElementById('chart-s5-mf-trend');
+    var trendEmptyEl = document.getElementById('empty-s5-mf-trend');
+    var providerWrap = document.getElementById('s5-mf-provider-wrap');
+    var providerBody = document.getElementById('s5-mf-provider-body');
+    var providerEmptyEl = document.getElementById('empty-s5-mf-provider');
+    var storeWrap = document.getElementById('s5-mf-store-wrap');
+    var storeBody = document.getElementById('s5-mf-store-body');
+    var storeEmptyEl = document.getElementById('empty-s5-mf-store');
+    var sku2Wrap = document.getElementById('s5-mf-sku2-wrap');
+    var sku2Body = document.getElementById('s5-mf-sku2-body');
+    var sku2EmptyEl = document.getElementById('empty-s5-mf-sku2');
+
+    var totalAmount = mf ? mf.totalAmount : 0;
+    var totalTx = mf ? mf.totalTx : 0;
+    var sharePct = mf ? mf.sharePct : 0;
+    var avgPerTx = mf ? mf.avgPerTx : 0;
+    var totalPaymentAmount = mf ? mf.totalPaymentAmount : 0;
+    var monthly = (mf && mf.monthly) || [];
+    var providers = (mf && mf.providers) || [];
+    var stores = (mf && mf.stores) || [];
+    var topSku2 = (mf && mf.topSku2) || [];
+
+    if (kpiAmountEl) kpiAmountEl.textContent = cfg.formatIDR(totalAmount);
+    if (kpiShareEl) kpiShareEl.textContent = cfg.formatPct(sharePct);
+    if (kpiShareSubEl) kpiShareSubEl.textContent = 'dari ' + cfg.formatIDR(totalPaymentAmount) + ' Total Payment';
+    if (kpiTxEl) kpiTxEl.textContent = cfg.formatNum(totalTx) + ' transaksi';
+    if (kpiAvgEl) kpiAvgEl.textContent = cfg.formatIDR(avgPerTx);
+    if (scopeChipEl) scopeChipEl.textContent = 'Jenis: Micro Finance';
+
+    var isZero = !(totalAmount !== 0 || totalTx !== 0);
+    if (emptyEl) emptyEl.hidden = !isZero;
+
+    // Chart: bars = MF amount per month, line = MF share % of that month's Payment
+    var hasTrend = monthly.some(function (m) { return m.mfAmount !== 0 || m.sharePct !== 0; });
+    if (!hasTrend) {
+      SPVDash.Exporter.disposeChart('chart-s5-mf-trend');
+      if (trendDom) trendDom.hidden = true;
+      if (trendEmptyEl) trendEmptyEl.hidden = false;
+    } else {
+      if (trendDom) trendDom.hidden = false;
+      if (trendEmptyEl) trendEmptyEl.hidden = true;
+      var chart = SPVDash.Exporter.getOrInitChart(trendDom, 'chart-s5-mf-trend');
+      var ordered = monthly.slice();
+      var barColor = th.isDark ? th.accentCyan : th.accentBlue;
+      var lineColor = th.isDark ? th.accentAmberAlt : th.accentRose;
+
+      chart.setOption({
+        animationDuration: 260,
+        animationEasing: 'cubicOut',
+        grid: { left: 10, right: 30, top: 40, bottom: 26, containLabel: true },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: th.tooltipBg,
+          borderColor: th.tooltipBorder,
+          textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+          axisPointer: { type: 'shadow' },
+          formatter: function (params) {
+            var idx = params && params.length ? params[0].dataIndex : 0;
+            var row = ordered[idx];
+            if (!row) return '';
+            return '<strong>' + cfg.escapeHtml(row.fullLabel) + '</strong><br/>' +
+              'Micro Finance: <b>' + cfg.formatIDR(row.mfAmount) + '</b><br/>' +
+              'Total Payment: <b>' + cfg.formatIDR(row.totalAmount) + '</b><br/>' +
+              'Porsi MF: <b>' + cfg.formatPct(row.sharePct) + '</b><br/>' +
+              'Transaksi MF: <b>' + cfg.formatNum(row.txCount) + '</b>';
+          }
+        },
+        legend: {
+          top: 0,
+          right: 0,
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: { color: th.textSecondary, fontSize: 10.5, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+          data: ['Amount Micro Finance', 'Porsi MF']
+        },
+        xAxis: {
+          type: 'category',
+          splitLine: { show: false },
+          data: ordered.map(function (r) { return r.label; }),
+          axisLine: { lineStyle: { color: th.axisLine } },
+          axisTick: { show: false },
+          axisLabel: { interval: 0, color: th.textPrimary, fontWeight: 700, fontSize: 11 }
+        },
+        yAxis: [
+          {
+            type: 'value',
+            splitLine: { show: false },
+            axisLine: { show: false },
+            axisTick: { show: false },
+            axisLabel: {
+              color: th.textMuted,
+              fontSize: 10.5,
+              formatter: function (v) { return cfg.formatCompactIDR(v); }
+            }
+          },
+          {
+            type: 'value',
+            name: '%',
+            nameTextStyle: { color: th.textMuted, fontSize: 10 },
+            min: 0,
+            splitLine: { show: false },
+            axisLine: { show: false },
+            axisTick: { show: false },
+            axisLabel: {
+              color: th.textMuted,
+              fontSize: 10.5,
+              formatter: function (v) { return cfg.formatPct(v); }
+            }
+          }
+        ],
+        series: [
+          {
+            name: 'Amount Micro Finance',
+            type: 'bar',
+            yAxisIndex: 0,
+            barMaxWidth: 44,
+            itemStyle: { color: barColor, borderRadius: [10, 10, 0, 0] },
+            label: {
+              show: true,
+              position: 'insideTop',
+              distance: 6,
+              color: th.isDark ? '#082F49' : '#FFFFFF',
+              fontWeight: 800,
+              fontSize: 10.5,
+              formatter: function (p) { return cfg.formatCompactIDR(p.value); }
+            },
+            data: ordered.map(function (r) { return r.mfAmount; })
+          },
+          {
+            name: 'Porsi MF',
+            type: 'line',
+            yAxisIndex: 1,
+            smooth: false,
+            symbol: 'circle',
+            symbolSize: 7,
+            lineStyle: { width: 2, color: lineColor },
+            itemStyle: { color: lineColor, borderColor: th.isDark ? '#0C1A32' : '#FFFFFF', borderWidth: 1.5 },
+            label: {
+              show: true,
+              position: 'top',
+              distance: 8,
+              color: lineColor,
+              fontWeight: 700,
+              fontSize: 10.5,
+              formatter: function (p) { return cfg.formatPct(p.value); }
+            },
+            data: ordered.map(function (r) { return Number(r.sharePct.toFixed(2)); })
+          }
+        ]
+      }, true);
+    }
+
+    // Kontribusi Provider Micro Finance
+    if (providerBody) {
+      providerBody.innerHTML = providers.map(function (p) {
+        return '<tr>' +
+          '<td>' + cfg.escapeHtml(p.name) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatIDR(p.amount) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatPct(p.sharePct) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatNum(p.txCount) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatIDR(p.avgPerTx) + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+    if (providerWrap) providerWrap.hidden = !providers.length;
+    if (providerEmptyEl) providerEmptyEl.hidden = Boolean(providers.length);
+
+    // Penetrasi Micro Finance per Toko
+    if (storeBody) {
+      storeBody.innerHTML = stores.map(function (s) {
+        return '<tr>' +
+          '<td>' + cfg.escapeHtml(s.name) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatIDR(s.mfAmount) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatPct(s.sharePct) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatNum(s.txCount) + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+    if (storeWrap) storeWrap.hidden = !stores.length;
+    if (storeEmptyEl) storeEmptyEl.hidden = Boolean(stores.length);
+
+    // Top 5 SKU 2 via Micro Finance
+    if (sku2Body) {
+      sku2Body.innerHTML = topSku2.map(function (r) {
+        return '<tr>' +
+          '<td>' + cfg.escapeHtml(r.name) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatIDR(r.amount) + '</td>' +
+          '<td class="num tabular-nums">' + cfg.formatPct(r.sharePct) + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+    if (sku2Wrap) sku2Wrap.hidden = !topSku2.length;
+    if (sku2EmptyEl) sku2EmptyEl.hidden = Boolean(topSku2.length);
+  }
+
   function renderAllVisuals(data) {
     if (!data || !data.hasPaymentSheet) return;
     renderMonthlyColumnBar(data);
     renderBankContributionBoard(data);
+    renderMicroFinance(data);
     renderTopSku2OrdersBar(data);
   }
 
@@ -512,6 +721,7 @@
     if (!lastData.hasPaymentSheet) {
       SPVDash.Exporter.disposeChart('chart-s5-monthly');
       SPVDash.Exporter.disposeChart('chart-s5-bank');
+      SPVDash.Exporter.disposeChart('chart-s5-mf-trend');
       SPVDash.Exporter.disposeChart('chart-s5-sku2');
       return;
     }

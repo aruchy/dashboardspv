@@ -3521,6 +3521,15 @@
       .sort(function (a, b) { return b.amount - a.amount; })
       .slice(0, 10);
 
+    // Analisa Micro Finance: locked to Jenis = Micro Finance, follows ONLY the
+    // global year/month/store scope (Jenis & Nama Bank dropdowns are ignored).
+    var microFinance = buildMicroFinanceAnalysis(dataset, {
+      year: year,
+      selectedMonths: selectedMonths,
+      monthSet: monthSet,
+      storeId: storeId
+    });
+
     return {
       hasPaymentSheet: true,
       selectedMonths: selectedMonths,
@@ -3532,7 +3541,193 @@
       negativeBankCount: negativeBankCount,
       totalAttributedAmount: totalAttributedAmount,
       topSku2Orders: topSku2Orders,
-      joinStats: dataset.meta.paymentOrderJoinStats || null
+      joinStats: dataset.meta.paymentOrderJoinStats || null,
+      microFinance: microFinance
+    };
+  }
+
+  var MICRO_FINANCE_JENIS_KEY = 'MICRO FINANCE';
+
+  function findJenisByKey(dataset, jenisKey) {
+    var list = dataset.jenisList || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key === jenisKey) return list[i];
+    }
+    return null;
+  }
+
+  function buildMicroFinanceAnalysis(dataset, scope) {
+    var cfg = getConfig();
+    var year = scope.year;
+    var monthSet = scope.monthSet;
+    var storeId = scope.storeId;
+    var selectedMonths = scope.selectedMonths || [];
+
+    var mfJenis = findJenisByKey(dataset, MICRO_FINANCE_JENIS_KEY);
+    var mfJenisId = mfJenis ? mfJenis.id : -1;
+
+    var mfMonthAmount = Object.create(null);
+    var mfMonthTx = Object.create(null);
+    var totalMonthAmount = Object.create(null);
+    var providerAmount = Object.create(null);
+    var providerTx = Object.create(null);
+    var storeMfAmount = Object.create(null);
+    var storeMfTx = Object.create(null);
+    var storeTotalAmount = Object.create(null);
+
+    var totalAmount = 0;
+    var totalTx = 0;
+    var totalPaymentAmount = 0;
+
+    var bankNameById = buildNameMap(dataset.bankList);
+    var storeNameById = buildNameMap(dataset.storeList);
+    var pAgg = dataset.paymentAgg || [];
+    for (var i = 0; i < pAgg.length; i++) {
+      var r = pAgg[i];
+      if (r[0] !== year || !monthSet[r[1]]) continue;
+      if (storeId !== -1 && r[2] !== storeId) continue;
+
+      var amt = r[5];
+      var tx = r[6];
+      var isMf = mfJenisId !== -1 && r[3] === mfJenisId;
+
+      totalMonthAmount[r[1]] = (totalMonthAmount[r[1]] || 0) + amt;
+      storeTotalAmount[r[2]] = (storeTotalAmount[r[2]] || 0) + amt;
+      totalPaymentAmount += amt;
+
+      if (!isMf) continue;
+
+      mfMonthAmount[r[1]] = (mfMonthAmount[r[1]] || 0) + amt;
+      mfMonthTx[r[1]] = (mfMonthTx[r[1]] || 0) + tx;
+
+      providerAmount[r[4]] = (providerAmount[r[4]] || 0) + amt;
+      providerTx[r[4]] = (providerTx[r[4]] || 0) + tx;
+
+      storeMfAmount[r[2]] = (storeMfAmount[r[2]] || 0) + amt;
+      storeMfTx[r[2]] = (storeMfTx[r[2]] || 0) + tx;
+
+      totalAmount += amt;
+      totalTx += tx;
+    }
+
+    var monthly = selectedMonths.map(function (m) {
+      var mfAmount = mfMonthAmount[m] || 0;
+      var monthTotal = totalMonthAmount[m] || 0;
+      return {
+        month: m,
+        label: cfg.MONTH_NAMES_ID[m - 1] || String(m),
+        fullLabel: cfg.formatMonthYear(year, m),
+        mfAmount: mfAmount,
+        totalAmount: monthTotal,
+        sharePct: monthTotal !== 0 ? (mfAmount / monthTotal) * 100 : 0,
+        txCount: mfMonthTx[m] || 0
+      };
+    });
+
+    // Look masters up by their own id, never by array position: a projected or
+    // sparse master list can have fewer slots than the highest id.
+    function buildNameMap(list) {
+      var map = Object.create(null);
+      if (!Array.isArray(list)) {
+        if (list && typeof list === 'object') {
+          Object.keys(list).forEach(function (k) {
+            var entry = list[k];
+            if (entry && entry.name != null) map[String(k)] = entry.name;
+          });
+        }
+        return map;
+      }
+      for (var i = 0; i < list.length; i++) {
+        var entry = list[i];
+        if (entry && entry.id != null && entry.name != null) map[String(entry.id)] = entry.name;
+      }
+      return map;
+    }
+
+    function nameOf(nameMap, idStr) {
+      return nameMap[idStr] || String(idStr);
+    }
+
+    var providers = Object.keys(providerAmount)
+      .map(function (idStr) {
+        var amt = providerAmount[idStr] || 0;
+        var tx = providerTx[idStr] || 0;
+        return {
+          name: nameOf(bankNameById, idStr),
+          amount: amt,
+          sharePct: totalAmount !== 0 ? (amt / totalAmount) * 100 : 0,
+          txCount: tx,
+          avgPerTx: tx !== 0 ? amt / tx : 0
+        };
+      })
+      .filter(function (p) { return p.txCount > 0 || p.amount !== 0; })
+      .sort(function (a, b) {
+        if (b.amount !== a.amount) return b.amount - a.amount;
+        return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+      });
+
+    var stores = Object.keys(storeTotalAmount)
+      .map(function (idStr) {
+        var mfAmount = storeMfAmount[idStr] || 0;
+        var storeTotal = storeTotalAmount[idStr] || 0;
+        return {
+          name: nameOf(storeNameById, idStr),
+          mfAmount: mfAmount,
+          totalAmount: storeTotal,
+          sharePct: storeTotal !== 0 ? (mfAmount / storeTotal) * 100 : 0,
+          txCount: storeMfTx[idStr] || 0
+        };
+      })
+      .sort(function (a, b) {
+        if (b.sharePct !== a.sharePct) return b.sharePct - a.sharePct;
+        if (b.mfAmount !== a.mfAmount) return b.mfAmount - a.mfAmount;
+        return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+      });
+
+    var mfSku2Amount = Object.create(null);
+    var mfSku2Total = 0;
+    var poCube = dataset.paymentOrderSku2 || [];
+    if (mfJenisId !== -1) {
+      for (var pi = 0; pi < poCube.length; pi++) {
+        var pr = poCube[pi];
+        if (pr[0] !== year || !monthSet[pr[1]]) continue;
+        if (storeId !== -1 && pr[2] !== storeId) continue;
+        if (pr[3] !== mfJenisId) continue;
+        var s2Id = pr[5];
+        mfSku2Amount[s2Id] = (mfSku2Amount[s2Id] || 0) + pr[6];
+        mfSku2Total += pr[6];
+      }
+    }
+
+    var sku2List = dataset.sku2List || [];
+    var topSku2 = Object.keys(mfSku2Amount)
+      .map(function (idStr) {
+        var idNum = Number(idStr);
+        var meta = idNum !== -1 && sku2List[idNum] ? sku2List[idNum] : null;
+        var amt = mfSku2Amount[idStr];
+        return {
+          name: meta ? meta.name : '(Tanpa SKU 2)',
+          amount: amt,
+          sharePct: mfSku2Total > 0 ? (amt / mfSku2Total) * 100 : 0
+        };
+      })
+      .filter(function (item) { return item.amount > 0; })
+      .sort(function (a, b) {
+        if (b.amount !== a.amount) return b.amount - a.amount;
+        return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+      })
+      .slice(0, 5);
+
+    return {
+      totalAmount: totalAmount,
+      totalTx: totalTx,
+      sharePct: totalPaymentAmount !== 0 ? (totalAmount / totalPaymentAmount) * 100 : 0,
+      avgPerTx: totalTx !== 0 ? totalAmount / totalTx : 0,
+      monthly: monthly,
+      providers: providers,
+      stores: stores,
+      topSku2: topSku2,
+      totalPaymentAmount: totalPaymentAmount
     };
   }
 
