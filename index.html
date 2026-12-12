@@ -2361,6 +2361,17 @@ a {
   border-color: var(--border-strong);
 }
 
+/* Rev24 carry-over: sisa target spans the full summary row so the four
+   existing cards keep their positions on every breakpoint. */
+.s1-dt-summary-card--remain {
+  grid-column: 1 / -1;
+  border-color: var(--border-strong);
+}
+
+.s1-dt-summary-card--remain .s1-dt-summary-ctx {
+  line-height: 1.45;
+}
+
 .s1-dt-summary-label {
   font-size: 0.76rem;
   font-weight: 700;
@@ -2453,6 +2464,10 @@ a {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
+  /* Rev24: the grid is a size container so every calendar table/chip scales
+     with the actual cell size (cqw units) instead of fixed px. */
+  container-type: inline-size;
+  container-name: s1dtgrid;
 }
 
 .s1-dt-grid[hidden] {
@@ -2494,6 +2509,9 @@ a {
   background-color: var(--primary-container);
   color: var(--text-primary);
   overflow: hidden;
+  /* Rev24: cell-local container so cqw inside the cell == cell width. */
+  container-type: inline-size;
+  container-name: s1dtcell;
 }
 
 .s1-dt-cell.is-future {
@@ -2515,40 +2533,105 @@ a {
   border-style: dashed;
 }
 
-.s1-dt-cell-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
+/* Rev24: holiday date of the selected month (weight already uplifted). */
+.s1-dt-cell.is-holiday {
+  border-color: var(--warning);
+  background-image: none;
 }
 
-.s1-dt-date {
-  font-size: 0.78rem;
+/* Rev24 carry-over: monthly target already reached, future days are 0. */
+.s1-dt-reached {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--success-bg);
+  color: var(--success);
+  font-size: clamp(0.5rem, 7.5cqw, 0.66rem);
   font-weight: 800;
-  line-height: 1.1;
-}
-
-.s1-dt-target {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--text-secondary);
+  line-height: 1.5;
   white-space: nowrap;
 }
 
+.s1-dt-hol-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background-color: var(--warning);
+  vertical-align: middle;
+}
+
+.s1-dt-hol-badge {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: clamp(0.5rem, 4.2cqw, 0.62rem);
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s1-dt-cell-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 6px;
+  /* Never clip the header: if a very narrow cell cannot seat date + target on
+     one line, the target wraps below instead of being cut off. */
+  overflow: visible;
+}
+
+.s1-dt-date {
+  font-size: clamp(0.56rem, 5.4cqw, 0.76rem);
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Rev24 fix: the daily target figure is sized BY CONSTRUCTION so it can never
+   be truncated. The cell is an inline-size container (cqw/cqi = cell width),
+   and the figure font is 17.5cqi (~25% of cell height) with no clamp: the in-cell label drops the
+   "Rp" prefix, so the longest shape is 7 glyphs ("42,0 Jt"/"1,20 M"), i.e.
+   ~7 x 0.62 x 0.175 = ~0.76 of the cell width - always inside the cell padding.
+   No text-overflow ellipsis. The exact amount stays in the cell tooltip and
+   the summary cards. */
+.s1-dt-target {
+  display: block;
+  flex: 0 1 auto;
+  margin-left: auto;
+  font-size: 17.5cqi; /* ~25% of cell height at the calendar aspect ratio (~0.6), label without Rp always fits */
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .s1-dt-actual {
-  font-size: 0.7rem;
+  font-size: clamp(0.5rem, 8.5cqw, 0.7rem);
   font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .s1-dt-ach {
   align-self: flex-start;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  font-size: 0.68rem;
+  font-size: clamp(0.5rem, 8cqw, 0.68rem);
   font-weight: 800;
 }
 
@@ -4506,12 +4589,11 @@ a {
     padding: 5px 6px;
   }
 
-  .s1-dt-target {
-    font-size: 0.66rem;
-  }
+  /* Rev24: the target figure keeps its 17.5cqi ratio here (no override), the
+     compact text scales with the narrower cell and stays fully visible. */
 
   .s1-dt-actual {
-    font-size: 0.64rem;
+    font-size: clamp(0.46rem, 8.5cqw, 0.62rem);
   }
 
   .compare-bar-controls {
@@ -5445,6 +5527,11 @@ a {
                       <span class="s1-dt-summary-label">Achievement MTD</span>
                       <span id="s1-dt-sum-ach" class="s1-dt-summary-val tabular-nums">-</span>
                       <span id="s1-dt-sum-ach-ctx" class="s1-dt-summary-ctx">-</span>
+                    </div>
+                    <div class="s1-dt-summary-card s1-dt-summary-card--remain">
+                      <span class="s1-dt-summary-label">Sisa Target (Carry Over)</span>
+                      <span id="s1-dt-sum-remain" class="s1-dt-summary-val tabular-nums">-</span>
+                      <span id="s1-dt-sum-remain-ctx" class="s1-dt-summary-ctx">-</span>
                     </div>
                   </div>
 

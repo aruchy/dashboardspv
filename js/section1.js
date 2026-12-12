@@ -3100,7 +3100,7 @@
     if (subEl) {
       var baseSub = 'Target harian diturunkan dari target bulanan dengan bobot kontribusi historis hari & tanggal';
       if (dt && dt.hasTarget) {
-        subEl.textContent = baseSub + '. Hari yang sudah berjalan tampil redup beserta aktual & pencapaian, hari mendatang tampil terang.';
+        subEl.textContent = baseSub + '. Hari yang sudah berjalan tampil redup beserta aktual & pencapaian, hari mendatang tampil terang dan mengikuti sisa target (carry over).';
       } else {
         subEl.textContent = baseSub + '.';
       }
@@ -3141,6 +3141,8 @@
     var sumActualCtx = document.getElementById('s1-dt-sum-actual-ctx');
     var sumAch = document.getElementById('s1-dt-sum-ach');
     var sumAchCtx = document.getElementById('s1-dt-sum-ach-ctx');
+    var sumRemain = document.getElementById('s1-dt-sum-remain');
+    var sumRemainCtx = document.getElementById('s1-dt-sum-remain-ctx');
 
     if (sumTarget) sumTarget.textContent = cfg.formatIDR(dt.monthTargetRounded);
     if (sumTargetCtx) {
@@ -3150,9 +3152,17 @@
     }
     if (sumDaily) sumDaily.textContent = cfg.formatIDR(dt.targetSum);
     if (sumDailyCtx) {
-      sumDailyCtx.textContent = dt.targetSumMatches
-        ? 'Sama persis dengan target bulanan (' + dt.totalDays + ' hari)'
-        : 'Selisih terhadap target bulanan: ' + cfg.formatIDR(dt.targetSum - dt.monthTargetRounded);
+      if (dt.carryOverActive) {
+        sumDailyCtx.textContent = dt.isTargetReached
+          ? 'Target berjalan ' + cfg.formatCompactIDR(dt.elapsedTargetSum) + '; hari mendatang diset 0 (target tercapai)'
+          : 'Rencana bulan penuh ' + cfg.formatCompactIDR(dt.staticTargetSum) + '; ' +
+            cfg.formatCompactIDR(dt.elapsedTargetSum) + ' terkunci di hari berjalan + ' +
+            cfg.formatCompactIDR(dt.futureTargetSum) + ' carry over';
+      } else {
+        sumDailyCtx.textContent = dt.targetSumMatches
+          ? 'Sama persis dengan target bulanan (' + dt.totalDays + ' hari)'
+          : 'Selisih terhadap target bulanan: ' + cfg.formatIDR(dt.targetSum - dt.monthTargetRounded);
+      }
     }
     if (sumActual) sumActual.textContent = dt.hasElapsed ? cfg.formatIDR(dt.actualMtd) : 'Belum tersedia';
     if (sumActualCtx) {
@@ -3173,6 +3183,35 @@
         : 'Belum ada hari berjalan pada bulan ini';
     }
 
+    // Rev24 carry-over: sisa target card. Spans the row so the existing four
+    // cards keep their layout; hidden only when the month has no target.
+    if (sumRemain) {
+      sumRemain.textContent = dt.isTargetReached
+        ? 'Target tercapai'
+        : cfg.formatIDR(Math.max(0, dt.remainTarget));
+      sumRemain.className = 's1-dt-summary-val tabular-nums' +
+        (dt.isTargetReached ? ' is-high' : '');
+    }
+    if (sumRemainCtx) {
+      var remainCtx;
+      if (!dt.hasElapsed) {
+        remainCtx = 'Belum ada hari berjalan; sisa target masih sama dengan target bulanan, ' +
+          dt.futureDayCount + ' hari mendatang memakai sebaran bulan penuh.';
+      } else if (dt.isTargetReached) {
+        remainCtx = 'Aktual MTD ' + cfg.formatCompactIDR(dt.actualMtd) +
+          ' sudah melampaui target bulanan; target hari mendatang diset 0 (' +
+          dt.futureDayCount + ' hari).';
+      } else if (!dt.futureDayCount) {
+        remainCtx = 'Bulan sudah berjalan penuh, tidak ada hari tersisa untuk carry over.';
+      } else {
+        remainCtx = 'Target bulanan ' + cfg.formatCompactIDR(dt.monthTargetRounded) +
+          ' - aktual MTD ' + cfg.formatCompactIDR(dt.actualMtd) + '; dibagikan ke ' +
+          dt.futureDayCount + ' hari mendatang dengan bobot hari, tanggal & libur yang sama ' +
+          '(carry over).';
+      }
+      sumRemainCtx.textContent = remainCtx;
+    }
+
     // Calendar grid: Senin..Minggu header, leading blanks, date cells.
     var h = [];
     for (var wi = 0; wi < 7; wi++) {
@@ -3190,22 +3229,46 @@
       else classes.push('is-future');
       if (cell.isToday) classes.push('is-today');
       if (cell.dowIndex >= 5) classes.push('is-weekend');
+      if (cell.isHoliday) classes.push('is-holiday');
       var titleParts = [cell.dowLabel + ', ' + cell.day + ' ' + dt.label + ' ' + dt.year,
         'Target: ' + cfg.formatIDR(cell.target)];
+      if (cell.isHoliday) {
+        titleParts.push('Hari libur: ' + cell.holidayName +
+          (dt.holidayMultiplier != null ? ' (bobot ' + formatMultiplierId(dt.holidayMultiplier) + ')' : ''));
+      }
       if (cell.isElapsed) {
         titleParts.push('Aktual: ' + cfg.formatIDR(cell.actual));
         titleParts.push('Pencapaian: ' + (cell.achPct != null ? cfg.formatPct(cell.achPct) : 'target 0'));
         if (!cell.hasTx) titleParts.push('Tidak ada transaksi');
+      } else if (dt.isTargetReached) {
+        titleParts.push('Target bulanan sudah tercapai, target hari mendatang diset 0');
       } else {
         titleParts.push('Belum berjalan (hari mendatang)');
+        if (cell.isCarried) {
+          titleParts.push('Carry over sisa target ' + cfg.formatCompactIDR(dt.remainTarget) +
+            ' ke ' + dt.futureDayCount + ' hari mendatang (rencana bulan penuh: ' +
+            cfg.formatCompactIDR(cell.targetPlanned) + ')');
+        } else {
+          titleParts.push('Sisa target ' + cfg.formatCompactIDR(dt.remainTarget) +
+            ' dibagikan ke ' + dt.futureDayCount + ' hari mendatang (carry over)');
+        }
       }
       var tierCell = cell.isElapsed ? dtAchTier(cell.achPct) : null;
       h.push('<div class="' + classes.join(' ') + '" role="gridcell" title="' +
         escapeAttr(titleParts.join(' | ')) + '" data-dt-day="' + cell.day + '">' +
         '<div class="s1-dt-cell-head">' +
-        '<span class="s1-dt-date">' + cell.day + '</span>' +
-        '<span class="s1-dt-target tabular-nums">' + cfg.formatCompactIDR(cell.target) + '</span>' +
+        '<span class="s1-dt-date">' + cell.day +
+        (cell.isHoliday ? '<span class="s1-dt-hol-dot" aria-hidden="true"></span>' : '') +
+        '</span>' +
+        '<span class="s1-dt-target tabular-nums">' + compactNoRp(cell.target) + '</span>' +
         '</div>' +
+        (cell.isHoliday
+          ? '<span class="s1-dt-hol-badge" title="' + escapeAttr('Hari libur: ' + cell.holidayName) + '">' +
+            escapeAttr(shortHolidayName(cell.holidayName)) + '</span>'
+          : '') +
+        (cell.isFuture && dt.isTargetReached
+          ? '<span class="s1-dt-reached">Tercapai</span>'
+          : '') +
         (cell.isElapsed
           ? '<span class="s1-dt-actual tabular-nums">' + cfg.formatCompactIDR(cell.actual) + '</span>' +
             '<span class="s1-dt-ach tabular-nums' + (tierCell ? ' s1-dt-ach--' + tierCell : '') + '">' +
@@ -3220,14 +3283,90 @@
 
     if (noteEl) {
       var methodNote = 'Metode: ' + dt.methodLabel + '.';
-      var sumNote = 'Target harian dibulatkan dan sisa pembulatan dialokasikan ke hari terakhir (' +
-        dt.totalDays + ' ' + dt.label + ') agar totalnya sama persis dengan target bulanan.';
+      var sumNote = dt.carryOverActive
+        ? (dt.isTargetReached
+          ? 'Target hari mendatang diset 0 karena aktual MTD (' + cfg.formatCompactIDR(dt.actualMtd) +
+            ') sudah mencapai/melampaui target bulanan (' + cfg.formatCompactIDR(dt.monthTargetRounded) +
+            '); sisa target dinolkan sehingga tidak ada angka negatif yang ditampilkan. ' +
+            'Hari yang sudah berjalan tetap memakai target rencana bulan penuh (' +
+            cfg.formatCompactIDR(dt.staticTargetSum) + ' untuk sebulan).'
+          : 'Sisa target ' + cfg.formatCompactIDR(dt.remainTarget) + ' (target bulanan ' +
+            cfg.formatCompactIDR(dt.monthTargetRounded) + ' dikurangi aktual MTD ' +
+            cfg.formatCompactIDR(dt.actualMtd) + ') dibagikan ke ' + dt.futureDayCount +
+            ' hari mendatang dengan bobot hari, tanggal & libur yang sama, dinormalisasi ulang pada hari mendatang saja, ' +
+            'dan sisa pembulatan dialokasikan ke hari mendatang terakhir agar jumlahnya sama persis dengan sisa target. ' +
+            'Hari yang sudah berjalan tetap memakai target rencana bulan penuh (' +
+            cfg.formatCompactIDR(dt.staticTargetSum) + ' untuk sebulan) sehingga kolom kalender hanya mencakup ' +
+            cfg.formatCompactIDR(dt.targetSum) + '; total kewajiban bulan tetap ' +
+            cfg.formatCompactIDR(dt.monthTargetRounded) + '.')
+        : 'Target harian dibulatkan dan sisa pembulatan dialokasikan ke hari terakhir (' +
+          dt.totalDays + ' ' + dt.label + ') agar totalnya sama persis dengan target bulanan.';
       var achNote = dt.hasElapsed
         ? 'Aktual memakai Total Net semua kategori, basis yang sama dengan Daily & Monthly trend. Hari berjalan tanpa transaksi bernilai 0; hari mendatang tidak dihitung sebagai aktual 0.'
         : 'Belum ada hari berjalan pada bulan ini; seluruh tanggal ditampilkan sebagai target mendatang.';
-      noteEl.textContent = [methodNote, dt.fallbackNote, sumNote, achNote].filter(Boolean).join(' ');
+      var holidayNote = buildHolidayNote(dt);
+      noteEl.textContent = [methodNote, dt.fallbackNote, sumNote, holidayNote, achNote].filter(Boolean).join(' ');
       noteEl.hidden = false;
     }
+  }
+
+  // Rev24: Indonesian decimal comma for the holiday multiplier (2 decimals).
+  function formatMultiplierId(mult) {
+    if (mult == null || !Number.isFinite(Number(mult))) return '-';
+    return Number(mult).toFixed(2).replace('.', ',') + 'x';
+  }
+
+  // Cell badge text stays short; the full name lives in the cell tooltip/title.
+  function shortHolidayName(name) {
+    var n = String(name || '').replace(/^CB /, '');
+    var isCb = /^CB /.test(String(name || ''));
+    var map = {
+      'Tahun Baru': 'Thn Baru',
+      'Isra Mikraj': 'Isra Mikraj',
+      'Imlek': 'Imlek',
+      'Nyepi': 'Nyepi',
+      'Idulfitri': 'Idulfitri',
+      'Jumat Agung': 'Jumat Agung',
+      'Paskah': 'Paskah',
+      'Hari Buruh': 'Hari Buruh',
+      'Waisak': 'Waisak',
+      'Kenaikan Yesus Kristus': 'Kenaikan',
+      'CB Kenaikan': 'Kenaikan',
+      'Hari Lahir Pancasila': 'Pancasila',
+      'Iduladha': 'Iduladha',
+      'Tahun Baru Islam': 'Thn Baru Islam',
+      'HUT Kemerdekaan RI': 'Kemerdekaan',
+      'Maulid Nabi': 'Maulid Nabi',
+      'Natal': 'Natal'
+    };
+    var short = map[n] || n;
+    return isCb ? 'CB ' + short : short;
+  }
+
+  // Rev24: footnote text for the holiday weighting of the displayed month.
+  function buildHolidayNote(dt) {
+    if (!dt || !dt.hasTarget) return '';
+    if (!dt.holidayMonth || !dt.holidays || !dt.holidays.length) {
+      return 'Tidak ada hari libur nasional atau cuti bersama pada ' + dt.label + ' ' + dt.year +
+        ', sehingga bobot harian mengikuti pola historis tanpa penyesuaian libur.';
+    }
+    var names = dt.holidays.map(function (x) { return x.day + ' ' + dt.label + ' (' + x.name + ')'; });
+    var listTxt = names.join(', ');
+    var sampleTxt = dt.holidaySource === 'fallback' || !dt.holidaySampleDays
+      ? 'Sampel historis hari libur belum tersedia'
+      : 'Sampel: ' + dt.holidaySampleDays + ' toko-hari libur vs ' + dt.holidayNormalSampleDays +
+        ' toko-hari normal pembanding';
+    var splitTxt = dt.holidayWeightedDays < dt.holidays.length
+      ? ' (' + dt.holidayWeightedDays + ' dari ' + dt.holidays.length + ' libur masuk bulan ini)'
+      : '';
+    return 'Bobot libur: ' + listTxt + splitTxt +
+      '. Tanggal libur memakai bobot pola hari + tanggal dikali ' + formatMultiplierId(dt.holidayMultiplier) +
+      ' (sumber: ' + dt.holidaySourceLabel +
+      (dt.holidayMultiplierRaw != null && dt.holidayClampNote
+        ? '; rasio mentah ' + formatMultiplierId(dt.holidayMultiplierRaw) + ', ' + dt.holidayClampNote
+        : '') +
+      '. ' + sampleTxt +
+      '. Multiplier dibatasi pada rentang 1,00x-3,00x, dan total target harian tetap sama persis dengan target bulanan.';
   }
 
   function escapeAttr(str) {

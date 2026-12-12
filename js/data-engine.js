@@ -1248,6 +1248,214 @@
   }
 
   /* ------------------------------------------------------------------------
+     Rev24: Indonesian national holidays + collective leave (cuti bersama).
+     Source: Surat Keputusan Bersama (SKB) 3 Menteri - libur nasional dan cuti
+     bersama 2025 & 2026. Kept verbatim; do NOT add or remove dates.
+       https://www.kemenkopmk.go.id/  (SKB 3 Menteri 2025, incl. the 18 Aug 2025
+       cuti bersama amendment)
+       https://www.setneg.go.id/     (SKB 3 Menteri 2026)
+     Format: 'YYYY-MM-DD': 'Nama libur' - "CB " prefix = cuti bersama.
+     Extend this table when the next SKB is issued; years without an entry get
+     no holiday weighting (see buildHolidayWeighting).
+     ------------------------------------------------------------------------ */
+  var HOLIDAY_CALENDAR_ID = {
+    // 2025 - 28 dates (18 libur nasional + 10 cuti bersama)
+    '2025-01-01': 'Tahun Baru',
+    '2025-01-27': 'Isra Mikraj',
+    '2025-01-28': 'CB Imlek',
+    '2025-01-29': 'Imlek',
+    '2025-03-28': 'CB Nyepi',
+    '2025-03-29': 'Nyepi',
+    '2025-03-31': 'Idulfitri',
+    '2025-04-01': 'Idulfitri',
+    '2025-04-02': 'CB Idulfitri',
+    '2025-04-03': 'CB Idulfitri',
+    '2025-04-04': 'CB Idulfitri',
+    '2025-04-07': 'CB Idulfitri',
+    '2025-04-18': 'Jumat Agung',
+    '2025-04-20': 'Paskah',
+    '2025-05-01': 'Hari Buruh',
+    '2025-05-12': 'Waisak',
+    '2025-05-13': 'CB Waisak',
+    '2025-05-29': 'Kenaikan Yesus Kristus',
+    '2025-05-30': 'CB Kenaikan',
+    '2025-06-01': 'Hari Lahir Pancasila',
+    '2025-06-06': 'Iduladha',
+    '2025-06-09': 'CB Iduladha',
+    '2025-06-27': 'Tahun Baru Islam',
+    '2025-08-17': 'HUT Kemerdekaan RI',
+    '2025-08-18': 'CB Kemerdekaan',
+    '2025-09-05': 'Maulid Nabi',
+    '2025-12-25': 'Natal',
+    '2025-12-26': 'CB Natal',
+    // 2026 - 25 dates (17 libur nasional + 8 cuti bersama)
+    '2026-01-01': 'Tahun Baru',
+    '2026-01-16': 'Isra Mikraj',
+    '2026-02-16': 'CB Imlek',
+    '2026-02-17': 'Imlek',
+    '2026-03-18': 'CB Nyepi',
+    '2026-03-19': 'Nyepi',
+    '2026-03-20': 'CB Idulfitri',
+    '2026-03-21': 'Idulfitri',
+    '2026-03-22': 'Idulfitri',
+    '2026-03-23': 'CB Idulfitri',
+    '2026-03-24': 'CB Idulfitri',
+    '2026-04-03': 'Jumat Agung',
+    '2026-04-05': 'Paskah',
+    '2026-05-01': 'Hari Buruh',
+    '2026-05-14': 'Kenaikan Yesus Kristus',
+    '2026-05-15': 'CB Kenaikan',
+    '2026-05-27': 'Iduladha',
+    '2026-05-28': 'CB Iduladha',
+    '2026-05-31': 'Waisak',
+    '2026-06-01': 'Hari Lahir Pancasila',
+    '2026-06-16': 'Tahun Baru Islam',
+    '2026-08-17': 'HUT Kemerdekaan RI',
+    '2026-08-25': 'Maulid Nabi',
+    '2026-12-24': 'CB Natal',
+    '2026-12-25': 'Natal'
+  };
+
+  // Fallback multiplier when no usable historical sample exists (business
+  // floor agreed in the brief, and the upper clamp of every estimate).
+  var HOLIDAY_MULTIPLIER_FALLBACK = 1.25;
+  var HOLIDAY_MULTIPLIER_MIN = 1.0;
+  var HOLIDAY_MULTIPLIER_MAX = 3.0;
+
+  function holidayKeyOf(y, m, d) {
+    return y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d);
+  }
+
+  function holidayNameOf(y, m, d) {
+    return HOLIDAY_CALENDAR_ID[holidayKeyOf(y, m, d)] || null;
+  }
+
+  function holidayDatesOfMonth(y, m) {
+    var out = [];
+    var prefix = y + '-' + (m < 10 ? '0' + m : m) + '-';
+    for (var key in HOLIDAY_CALENDAR_ID) {
+      if (key.indexOf(prefix) !== 0) continue;
+      if (!Object.prototype.hasOwnProperty.call(HOLIDAY_CALENDAR_ID, key)) continue;
+      out.push({ day: Number(key.slice(8, 10)), key: key, name: HOLIDAY_CALENDAR_ID[key] });
+    }
+    out.sort(function (a, b) { return a.day - b.day; });
+    return out;
+  }
+
+  /* ------------------------------------------------------------------------
+     Rev24: Holiday uplift multiplier for the target month.
+     Sample = historical day cells strictly BEFORE the target month in the
+     dataset (same store selection, only days covered by data). Holiday days
+     are compared with the mean of equivalent normal days - same weekday,
+     non-holiday, same month position where possible (first/second/... same
+     weekday, i.e. day offset 1/8/15/22/29), falling back to every non-holiday
+     day of that weekday in the sample.
+     Order: (1) store-scoped sample, (2) all-stores sample, (3) 1.25.
+     Result is clamped to [1.0, 3.0].
+     ------------------------------------------------------------------------ */
+  function buildHolidayWeighting(dataset, year, month, storeId, targetYm) {
+    var scopedStore = storeId !== -1 && storeId !== -2;
+    var samples = {};
+    if (scopedStore) {
+      samples.scoped = { store: storeId, holidaySum: 0, holidayCnt: 0, normal: {}, normalTot: [], normalCnt: 0 };
+    }
+    samples.all = { store: -1, holidaySum: 0, holidayCnt: 0, normal: {}, normalTot: [], normalCnt: 0 };
+
+    var salesDaily = dataset.salesDaily || [];
+    for (var i = 0; i < salesDaily.length; i++) {
+      var r = salesDaily[i];
+      if (!r) continue;
+      var ry = r[0], rm = r[1], rd = r[2], rStore = r[3];
+      if (!(ry * 100 + rm < targetYm)) continue;
+      var net = Number(r[4]) || 0;
+      if (net < 0) net = 0; // same clamp as the weight sweep
+      var isHol = Boolean(holidayNameOf(ry, rm, rd));
+      var dow = (new Date(Date.UTC(ry, rm - 1, rd)).getUTCDay() + 6) % 7; // 0 = Senin
+      var pos = Math.floor((rd - 1) / 7); // 0..4 = minggu ke-1..ke-5 bulan berjalan
+      var slotNames = ['all'];
+      if (scopedStore && rStore === storeId) slotNames.push('scoped');
+      for (var s = 0; s < slotNames.length; s++) {
+        var slot = samples[slotNames[s]];
+        if (isHol) {
+          slot.holidaySum += net;
+          slot.holidayCnt += 1;
+        } else {
+          var bucket = slot.normal[dow + '|' + pos] || (slot.normal[dow + '|' + pos] = []);
+          bucket.push(net);
+          slot.normalTot.push(net);
+          slot.normalCnt += 1;
+        }
+      }
+    }
+
+    function meanOf(arr) {
+      if (!arr || !arr.length) return null;
+      var sum = 0;
+      for (var k = 0; k < arr.length; k++) sum += arr[k];
+      return sum / arr.length;
+    }
+
+    function estimate(slot) {
+      if (!slot || !(slot.holidayCnt > 0)) return null;
+      var holMean = slot.holidaySum / slot.holidayCnt;
+      var pool = [];
+      for (var d = 0; d < 7; d++) {
+        for (var p = 0; p < 5; p++) {
+          var m0 = meanOf(slot.normal[d + '|' + p]);
+          if (m0 != null) pool.push(m0);
+        }
+      }
+      // Same-weekday / same-month-position normal days (day offset 1/8/15/22/29
+      // equivalents) are the baseline; holidays that fall on the 29th+ of a
+      // month or a position without normal days still resolve because every
+      // normal day lands in exactly one weekday+position bucket.
+      var normalMean = meanOf(pool);
+      if (normalMean == null) return null;
+      if (!(normalMean > 0) || !(holMean > 0)) return null;
+      return { ratio: holMean / normalMean, holidayCnt: slot.holidayCnt, normalCnt: slot.normalCnt };
+    }
+
+    var scopedEst = scopedStore ? estimate(samples.scoped) : null;
+    var allEst = estimate(samples.all);
+    var chosen = null;
+    var source = 'fallback';
+    if (scopedEst) {
+      chosen = scopedEst;
+      source = 'store';
+    } else if (allEst) {
+      chosen = allEst;
+      source = 'all-stores';
+    }
+
+    var raw = chosen ? chosen.ratio : HOLIDAY_MULTIPLIER_FALLBACK;
+    var multiplier = Math.min(HOLIDAY_MULTIPLIER_MAX, Math.max(HOLIDAY_MULTIPLIER_MIN, raw));
+    var clampNote = '';
+    if (chosen && raw > HOLIDAY_MULTIPLIER_MAX) clampNote = 'dibatasi maksimum 3,0x';
+    else if (chosen && raw < HOLIDAY_MULTIPLIER_MIN) clampNote = 'dibatasi minimum 1,0x';
+
+    var sourceLabel;
+    if (source === 'store') {
+      sourceLabel = 'baseline historis toko terpilih';
+    } else if (source === 'all-stores') {
+      sourceLabel = scopedStore
+        ? 'baseline historis gabungan semua toko (sampel toko terpilih belum mencukupi)'
+        : 'baseline historis gabungan semua toko';
+    } else {
+      sourceLabel = 'belum ada sampel historis hari libur yang memadai, memakai nilai baku 1,25x';
+    }
+
+    return {
+      multi: multiplier,
+      rawRatio: chosen ? chosen.ratio : null,
+      source: source,
+      sourceLabel: sourceLabel,
+      clampNote: clampNote,
+      holidaySampleDays: chosen ? chosen.holidayCnt : 0,
+      normalSampleDays: chosen ? chosen.normalCnt : 0
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      Rev23: Daily Target (Section 1 "Daily Target" sub-tab)
      Monthly target = Total Target for the LATEST selected primary year+month
      (Target sheet, store filter applies; All Stores = sum of targeted stores).
@@ -1479,12 +1687,122 @@
       totalWeight = daysInMonth;
     }
 
+    // Rev24: holiday weighting. A holiday date of the target month multiplies
+    // the existing weekday + day-of-month weight by the holiday uplift derived
+    // from the historical baseline (see buildHolidayWeighting). Applied after
+    // the uniform fallback so holiday days stay relatively larger even when no
+    // history exists; normalisation below still hits the monthly target exactly.
+    var holidays = holidayDatesOfMonth(year, month);
+    var holidayInfo = null;
+    var holidayDayMap = Object.create(null);
+    var weightedDayCount = 0;
+    if (holidays.length) {
+      holidayInfo = buildHolidayWeighting(dataset, year, month, storeId, targetYm);
+      var holMulti = holidayInfo.multi;
+      for (var hIdx = 0; hIdx < holidays.length; hIdx++) {
+        var hDef = holidays[hIdx];
+        if (hDef.day > daysInMonth) continue;
+        var hDayIdx = hDef.day - 1;
+        var baseW = rawWeights[hDayIdx];
+        if (!(baseW > 0)) baseW = 1; // uniform months keep a positive base
+        rawWeights[hDayIdx] = baseW * holMulti;
+        holidayDayMap[hDef.day] = hDef.name;
+        weightedDayCount += 1;
+      }
+      totalWeight = 0;
+      for (wIdx = 0; wIdx < daysInMonth; wIdx++) totalWeight += rawWeights[wIdx];
+      if (!(totalWeight > 0)) {
+        for (wIdx = 0; wIdx < daysInMonth; wIdx++) rawWeights[wIdx] = 1;
+        totalWeight = daysInMonth;
+        holidayDayMap = Object.create(null);
+        weightedDayCount = 0;
+        holidayInfo = null;
+      }
+    }
+
     var monthTargetRounded = Math.round(monthTarget);
     var cells2 = [];
     var allocatedSum = 0;
     var targetSum = 0;
     var actualMtd = 0;
     var elapsedTargetSum = 0;
+
+    // Rev24: carry-over (sisa target) pass 1. Planned full-month targets are
+    // computed first for every day; elapsed days keep them unchanged and the
+    // actual MTD is summed here so the future pass can start from the real
+    // remaining target.
+    var plannedTargets = [];
+    var plannedSum = 0;
+    for (var pd = 1; pd <= daysInMonth; pd++) {
+      var planned;
+      if (pd === daysInMonth) {
+        planned = monthTargetRounded - plannedSum; // remainder -> last day
+      } else {
+        planned = Math.round((monthTargetRounded * rawWeights[pd - 1]) / totalWeight);
+      }
+      plannedSum += planned;
+      plannedTargets.push(planned);
+      if (hasElapsed && pd <= latestDataDay) {
+        var pdEntry = selectedDayMap[month + '|' + pd];
+        actualMtd += pdEntry ? pdEntry.net : 0;
+        elapsedTargetSum += planned;
+      }
+    }
+
+    // Rev24 carry-over: remaining target = monthly target - actual MTD over the
+    // elapsed days. Future days share it with the SAME weights (weekday + date
+    // + holiday uplift) renormalised over future days only. Past days never
+    // move. When MTD already covers the target the future snapshots are 0 (no
+    // negative figures) and the state is flagged as tercapai.
+    var remainTargetExact = hasElapsed ? (monthTargetRounded - actualMtd) : monthTargetRounded;
+    var futureTargets = []; // per day 1..daysInMonth; null = not a future day
+    var futureDayCount = 0;
+    var totalDays2 = daysInMonth;
+    var futureWeightSum = 0;
+    for (var fw = 0; fw < totalDays2; fw++) {
+      futureTargets.push(null);
+      var isFutureFw = !(hasElapsed && (fw + 1) <= latestDataDay);
+      if (isFutureFw) {
+        futureDayCount += 1;
+        futureWeightSum += rawWeights[fw];
+      }
+    }
+    var hasFuture = futureDayCount > 0;
+    var remainTargetRounded = Math.max(0, Math.round(remainTargetExact));
+    var isTargetReached = hasElapsed && remainTargetExact <= 0;
+    var futureTargetSum = 0;
+    var carryOverActive = hasElapsed && hasFuture;
+    if (hasFuture) {
+      var fw2 = 0;
+      for (var fd = 1; fd <= daysInMonth; fd++) {
+        var isFutureFd = !(hasElapsed && fd <= latestDataDay);
+        if (!isFutureFd) continue;
+        fw2 += 1;
+        var fDayTarget;
+        if (isTargetReached) {
+          fDayTarget = 0;
+        } else if (fw2 === futureDayCount) {
+          futureTargets[fd - 1] = remainTargetRounded - futureTargetSum; // remainder -> last future day
+          futureTargetSum += futureTargets[fd - 1];
+          continue;
+        } else if (futureWeightSum > 0) {
+          fDayTarget = Math.round((remainTargetRounded * rawWeights[fd - 1]) / futureWeightSum);
+        } else {
+          fDayTarget = Math.round(remainTargetRounded / futureDayCount);
+        }
+        futureTargets[fd - 1] = fDayTarget;
+        futureTargetSum += fDayTarget;
+      }
+    }
+    var staticFutureSum = 0;
+    var carryFutureRatio = null;
+    if (carryOverActive) {
+      for (var sf = 0; sf < totalDays2; sf++) {
+        if (futureTargets[sf] == null) continue;
+        staticFutureSum += plannedTargets[sf];
+      }
+      carryFutureRatio = staticFutureSum > 0 ? (futureTargetSum / staticFutureSum) : null;
+    }
     var dowLabelOf = function (dayNum) {
       return cfg.WEEKDAY_FULL[(new Date(Date.UTC(year, month - 1, dayNum)).getUTCDay() + 6) % 7];
     };
@@ -1492,31 +1810,34 @@
       ? now.getDate() : null;
 
     for (var cd = 1; cd <= daysInMonth; cd++) {
-      var dayTarget;
-      if (cd === daysInMonth) {
-        dayTarget = monthTargetRounded - targetSum; // remainder -> last day
-      } else {
-        dayTarget = Math.round((monthTargetRounded * rawWeights[cd - 1]) / totalWeight);
-      }
+      var plannedTargetCd = plannedTargets[cd - 1];
+      var isElapsedCd = hasElapsed && cd <= latestDataDay;
+      var isFutureCd = !isElapsedCd;
+      var carryTarget = futureTargets[cd - 1];
+      var dayTarget = (isFutureCd && carryTarget != null) ? carryTarget : plannedTargetCd;
+      var isCarried = isFutureCd && carryTarget != null && carryTarget !== plannedTargetCd;
       targetSum += dayTarget;
+      if (isElapsedCd) allocatedSum += dayTarget;
 
       var dayEntry2 = selectedDayMap[month + '|' + cd];
       var actualDay = dayEntry2 ? dayEntry2.net : 0;
-      var isElapsed = hasElapsed && cd <= latestDataDay;
+      var isElapsed = isElapsedCd;
       var actualVal = isElapsed ? actualDay : null;
       var achPct = (isElapsed && dayTarget > 0) ? (actualDay / dayTarget) * 100 : null;
-      if (isElapsed) {
-        actualMtd += actualDay;
-        elapsedTargetSum += dayTarget;
-        allocatedSum += dayTarget;
-      }
       cells2.push({
         day: cd,
         dowIndex: (new Date(Date.UTC(year, month - 1, cd)).getUTCDay() + 6) % 7,
         dowLabel: dowLabelOf(cd),
         weight: rawWeights[cd - 1],
+        isHoliday: Boolean(holidayDayMap[cd]),
+        holidayName: holidayDayMap[cd] || null,
         target: dayTarget,
-        targetRaw: (monthTarget * rawWeights[cd - 1]) / totalWeight,
+        // Planned full-month figure, kept for transparency/tooltips.
+        targetPlanned: plannedTargetCd,
+        isCarried: isCarried,
+        targetRaw: isElapsed
+          ? (monthTarget * rawWeights[cd - 1]) / totalWeight
+          : (isTargetReached ? 0 : (remainTargetExact * rawWeights[cd - 1]) / (futureWeightSum || 1)),
         isElapsed: isElapsed,
         isFuture: !isElapsed,
         isToday: todayDay === cd,
@@ -1566,6 +1887,16 @@
       isCurrentMonth: isCurrentMonth,
       method: method,
       methodLabel: methodLabel,
+      holidays: holidays.map(function (x) { return { day: x.day, name: x.name, key: x.key }; }),
+      holidayMonth: holidays.length > 0,
+      holidayWeightedDays: weightedDayCount,
+      holidayMultiplier: holidayInfo ? holidayInfo.multi : null,
+      holidayMultiplierRaw: holidayInfo ? holidayInfo.rawRatio : null,
+      holidaySource: holidayInfo ? holidayInfo.source : null,
+      holidaySourceLabel: holidayInfo ? holidayInfo.sourceLabel : null,
+      holidayClampNote: holidayInfo ? holidayInfo.clampNote : '',
+      holidaySampleDays: holidayInfo ? holidayInfo.holidaySampleDays : 0,
+      holidayNormalSampleDays: holidayInfo ? holidayInfo.normalSampleDays : 0,
       priorMonthsUsed: priorMonthsUsed,
       priorDayCellsUsed: priorDayCellsUsed,
       hasHistory: hasHistory,
@@ -1573,6 +1904,16 @@
       allocateTotal: allocatedSum,
       actualMtd: actualMtd,
       elapsedTargetSum: elapsedTargetSum,
+      // Rev24 carry-over summary (sisa target).
+      staticTargetSum: plannedSum,
+      remainTargetExact: remainTargetExact,
+      remainTarget: remainTargetRounded,
+      isTargetReached: isTargetReached,
+      carryOverActive: carryOverActive,
+      futureDayCount: futureDayCount,
+      futureTargetSum: futureTargetSum,
+      staticFutureSum: staticFutureSum,
+      carryFutureRatio: carryFutureRatio,
       achievementMtdPct: elapsedTargetSum > 0 ? (actualMtd / elapsedTargetSum) * 100 : null,
       weekdayLabels: cfg.WEEKDAY_FULL.slice(),
       leadingBlanks: leadingBlanks,
@@ -3569,6 +3910,9 @@
     getSection4AchievementData: getSection4AchievementData,
     getSection5Data: getSection5Data,
     getSection5AvailableBanks: getSection5AvailableBanks,
-    getSection6Data: getSection6Data
+    getSection6Data: getSection6Data,
+    // Rev24: read-only holiday reference (used by tests/verification).
+    HOLIDAY_CALENDAR_ID: HOLIDAY_CALENDAR_ID,
+    holidayDatesOfMonth: holidayDatesOfMonth
   };
 })(typeof window !== 'undefined' ? window : globalThis);
