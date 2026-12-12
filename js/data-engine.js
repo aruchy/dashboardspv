@@ -2666,6 +2666,18 @@
       }
     }
 
+    // Rev29: single-brand STORE (SEP/Huawei) also triggers monobrand Top 10,
+    // even with brand filter = All. Detection from data: selected store with
+    // exactly one brand carrying target in the period (fallback: one brand
+    // with actual). Multibrand stores (Blibli) stay Top 5 per brand.
+    if (!isMonobrand && storeId !== -1) {
+      var brandsWithTarget = cfg.SEVEN_BRANDS.filter(function (bk) { return (brandTargetMap[bk] || 0) > 0; });
+      var brandsWithActual = cfg.SEVEN_BRANDS.filter(function (bk) { return (brandActualMap[bk] || 0) > 0; });
+      var storeMono = brandsWithTarget.length === 1 ? brandsWithTarget[0]
+        : (brandsWithTarget.length === 0 && brandsWithActual.length === 1 ? brandsWithActual[0] : '');
+      if (storeMono) { isMonobrand = true; monoBrandKey = storeMono; }
+    }
+
     var deficitBrands = [];
     var deficitBrandSet = Object.create(null);
     for (var dbi = 0; dbi < cfg.SEVEN_BRANDS.length; dbi++) {
