@@ -587,6 +587,16 @@
       return v != null && v !== 0;
     });
 
+    // Rev35: only the Aktual Harian line stops at the last day with a
+    // transaction (actualCutoffIdx: null = no truncation, -1 = no actual data).
+    // dailyTrend.seriesA stays intact for MA, highlight and max consumers.
+    var actualCutoffIdx = typeof dailyTrend.actualCutoffIdx === 'number'
+      ? dailyTrend.actualCutoffIdx
+      : null;
+    var actualSeries = actualCutoffIdx == null
+      ? dailyTrend.seriesA
+      : dailyTrend.seriesA.map(function (v, i) { return i <= actualCutoffIdx ? v : null; });
+
     var dailySubEl = document.getElementById('s1-daily-subtitle');
     if (dailySubEl) {
       var baseDailySub = 'Tren harian aktual vs rata-rata 3 bulan lalu & MA 10 hari';
@@ -753,7 +763,7 @@
                   ]
             }
           },
-          data: dailyTrend.seriesA
+          data: actualSeries
         },
         {
           name: 'MA 10 Hari',
@@ -783,7 +793,7 @@
       // only the actual-above-target region is shaded. Silent, no legend/tooltip.
       var gapBase = [], gapDiff = [];
       for (var gi = 0; gi < targetCurve.length; gi++) {
-        var gAct = dailyTrend.seriesA[gi], gTgt = targetCurve[gi];
+        var gAct = actualSeries[gi], gTgt = targetCurve[gi];
         if (gAct == null || gAct <= 0 || gTgt == null) { gapBase.push(null); gapDiff.push(null); }
         else { gapBase.push(Math.min(gAct, gTgt)); gapDiff.push(Math.max(gAct - gTgt, 0)); }
       }
@@ -861,17 +871,23 @@
           for (var tpi = 0; tpi < params.length; tpi++) {
             if (params[tpi].seriesName === 'Target Harian') { targetParam = params[tpi]; break; }
           }
+          var pastCutoff = actualCutoffIdx != null && idx > actualCutoffIdx;
           var targetInsertAt = -1;
           for (var i = 0; i < params.length; i++) {
             var pr = params[i];
             if (pr.seriesName === 'Sorotan Ekstrem') continue;
             if (pr.seriesName === 'Target Harian') continue;
             if (pr.seriesName === '__gapBase' || pr.seriesName === '__gapFill') continue;
+            if (pr.seriesName === 'Aktual Harian' && pastCutoff) continue;
             var val = pr.data && typeof pr.data === 'object' && 'value' in pr.data ? pr.data.value : pr.value;
             var valStr = val == null ? 'Tidak ada data' : cfg.formatIDR(val);
             lines.push(pr.marker + ' ' + cfg.escapeHtml(pr.seriesName) + ': <b>' + valStr + '</b>');
             if (targetInsertAt === -1 && pr.seriesName === 'Aktual Harian') {
               targetInsertAt = lines.length;
+            } else if (targetInsertAt === -1 && pastCutoff && pr.seriesName === 'MA 10 Hari') {
+              // No actual row after the cutoff: keep the target line where it
+              // sits today, right below the actual line (above MA 10 Hari).
+              targetInsertAt = lines.length - 1;
             }
           }
           if (targetHasValues && targetParam) {
@@ -880,13 +896,22 @@
             var tcDate = dt.trendTargetDates ? dt.trendTargetDates[idx] : null;
             var tcElapsed = Boolean(dt.hasElapsed && tcDate && tcDate.isCalendarMonth &&
               tcDate.day <= dt.latestDataDay);
+            // Post-cutoff days keep their original tcElapsed classification:
+            // non-elapsed keeps the 'hari mendatang' suffix; elapsed drops only
+            // the pencapaian text (no relabel as future).
+            var tgtSuffix = '';
+            if (tcElapsed) {
+              if (!pastCutoff) {
+                tgtSuffix = dayTarget > 0
+                  ? ' \u00b7 pencapaian <b>' + cfg.formatPct((dayActual / dayTarget) * 100) + '</b>'
+                  : ' \u00b7 target 0, pencapaian tidak dihitung';
+              }
+            } else {
+              tgtSuffix = ' \u00b7 hari mendatang';
+            }
             if (dayTarget != null) {
               var tgtLine = (targetParam.marker || '') + ' Target Harian: <b>' + cfg.formatIDR(dayTarget) + '</b>' +
-                (tcElapsed && dayTarget > 0
-                  ? ' \u00b7 pencapaian <b>' + cfg.formatPct((dayActual / dayTarget) * 100) + '</b>'
-                  : (tcElapsed
-                    ? ' \u00b7 target 0, pencapaian tidak dihitung'
-                    : ' \u00b7 hari mendatang'));
+                tgtSuffix;
               if (targetInsertAt >= 0) lines.splice(targetInsertAt, 0, tgtLine);
               else lines.push(tgtLine);
             }

@@ -475,6 +475,7 @@
     var highestDay = null;
     var lowestDay = null;
     var hasAnyTx = false;
+    var lastTxIdx = -1;
 
     for (var mi = 0; mi < selectedMonths.length; mi++) {
       var curM = selectedMonths[mi];
@@ -507,6 +508,7 @@
         var idxGlobal = seriesA.length - 1;
         if (cur.tx > 0) {
           hasAnyTx = true;
+          lastTxIdx = idxGlobal;
           if (!highestDay || cur.net > highestDay.value) {
             highestDay = { day: day, year: year, month: curM, value: cur.net, tx: cur.tx, idx: idxGlobal };
           }
@@ -540,6 +542,17 @@
         seriesC.push(wSum / (idxGlobal - wStart + 1));
       }
     }
+
+    // Rev35: cutoff for the actual line only. Future days must not be plotted
+    // as zero. Cutoff = last index with a transaction inside the active filter
+    // scope (not calendar today), so data uploaded yesterday stops yesterday.
+    // Fully elapsed past periods are never truncated (real zero days stay).
+    var trendNow = (filters && filters._nowDate instanceof Date) ? filters._nowDate : new Date();
+    var trendNowYm = trendNow.getFullYear() * 100 + (trendNow.getMonth() + 1);
+    var trendAllMonthsPast = selectedMonths.every(function (sm) {
+      return (year * 100 + sm) < trendNowYm;
+    });
+    var actualCutoffIdx = trendAllMonthsPast ? null : lastTxIdx;
 
     // Monthly Trend + MoM Growth % across selected months
     var monthlyTrend = selectedMonths.map(function (m) {
@@ -1160,7 +1173,8 @@
         seriesBDetails: seriesBDetails,
         seriesC: seriesC,
         highestDay: highestDay,
-        lowestDay: lowestDay
+        lowestDay: lowestDay,
+        actualCutoffIdx: actualCutoffIdx
       },
       monthlyTrend: monthlyTrend,
       weeklySales: weeklySales,
