@@ -1454,49 +1454,6 @@ a {
    6. Summary Strip & Glass Dashboard Sections
    -------------------------------------------------------------------------- */
 
-.summary-strip {
-  background: var(--glass-section-bg);
-  background-color: var(--glass-section);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--border-subtle);
-  border-top-color: var(--border-top-highlight);
-  box-shadow: var(--section-drop-shadow), var(--inner-specular);
-  border-radius: var(--radius-lg);
-  padding: 13px 18px;
-  margin-bottom: var(--space-5);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.summary-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 18px;
-}
-
-.summary-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.summary-stat-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.summary-stat-val {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
 .summary-warnings-btn {
   display: inline-flex;
   align-items: center;
@@ -4915,6 +4872,10 @@ a {
               <span id="topbar-updated-text">-</span>
             </div>
 
+            <button type="button" id="sum-warnings-btn" class="summary-warnings-btn" hidden>
+              <span>Catatan Data (<span id="sum-warnings-count">0</span>)</span>
+            </button>
+
             <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" data-theme-toggle aria-pressed="false" aria-label="Ganti ke Light Mode">
               <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
                 <circle cx="12" cy="12" r="4"/>
@@ -4984,47 +4945,6 @@ a {
 
         <!-- Loaded Dashboard Content -->
         <div id="dashboard-content" hidden>
-          <!-- Dataset Summary Strip -->
-          <aside class="summary-strip" aria-label="Ringkasan Dataset">
-            <div class="summary-stats">
-              <div class="summary-stat">
-                <span class="summary-stat-label">File Sumber</span>
-                <span id="sum-file-name" class="summary-stat-val">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Sales</span>
-                <span id="sum-sales-rows" class="summary-stat-val tabular-nums">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Stock</span>
-                <span id="sum-stock-rows" class="summary-stat-val tabular-nums">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Target</span>
-                <span id="sum-target-rows" class="summary-stat-val tabular-nums">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Payment</span>
-                <span id="sum-payment-rows" class="summary-stat-val tabular-nums">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Distinct SKU / SKU 2</span>
-                <span id="sum-sku-counts" class="summary-stat-val tabular-nums">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Rentang Tanggal</span>
-                <span id="sum-date-range" class="summary-stat-val tabular-nums">-</span>
-              </div>
-              <div class="summary-stat">
-                <span class="summary-stat-label">Toko</span>
-                <span id="sum-store-count" class="summary-stat-val tabular-nums">-</span>
-              </div>
-            </div>
-            <button type="button" id="sum-warnings-btn" class="summary-warnings-btn" hidden>
-              <span>Catatan Data (<span id="sum-warnings-count">0</span>)</span>
-            </button>
-          </aside>
-
           <!-- ================================================================
                SECTION 1: SALES OVERVIEW
                ================================================================ -->

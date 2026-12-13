@@ -709,7 +709,7 @@
     });
   }
 
-  // Tren Mingguan Micro Finance per Provider: one line per Nama Bank, x = Mon-Sun week.
+  // Tren Mingguan Micro Finance per Provider: grouped bars, one series per Nama Bank, x = Mon-Sun week.
   function renderMicroFinanceWeekly(weekly, dom, emptyEl, footnoteEl, th, cfg, texts) {
     var CHART_ID = 'chart-s5-mf-weekly';
     var weeks = (weekly && weekly.weeks) || [];
@@ -751,19 +751,31 @@
       th.accentRose, th.accentBlue, th.accentGold, th.mutedLine
     ];
 
+    // Fixed brand colors by normalized provider name; independent of week order and value.
+    var brandColors = {
+      KREDIVO: '#2563EB',
+      INDODANA: '#16A34A',
+      HCI: '#DC2626',
+      AEON: '#EC4899',
+      AKULAKU: '#7F1D1D'
+    };
+    function providerColor(name, i) {
+      var key = String(name == null ? '' : name).trim().toUpperCase();
+      return brandColors[key] || palette[i % palette.length];
+    }
+
     var weekLabels = weeks.map(function (w) { return w.label; });
     var legendRowEstimate = Math.ceil(Math.min(providers.length, palette.length) / 3) * 16;
 
     var series = providers.map(function (p, i) {
-      var color = palette[i % palette.length];
+      var color = providerColor(p.name, i);
       return {
         name: p.name,
-        type: 'line',
-        smooth: false,
-        symbol: 'circle',
-        symbolSize: 6,
-        lineStyle: { width: 2, color: color },
-        itemStyle: { color: color, borderColor: th.isDark ? '#0C1A32' : '#FFFFFF', borderWidth: 1.5 },
+        type: 'bar',
+        barMaxWidth: 18,
+        barGap: '20%',
+        barCategoryGap: '35%',
+        itemStyle: { color: color, borderRadius: [4, 4, 0, 0] },
         emphasis: { focus: 'series' },
         data: p.amounts
       };
@@ -778,7 +790,7 @@
         backgroundColor: th.tooltipBg,
         borderColor: th.tooltipBorder,
         textStyle: { color: th.tooltipText, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        axisPointer: { type: 'line' },
+        axisPointer: { type: 'shadow' },
         formatter: function (params) {
           var list = params || [];
           if (!list.length) return '';
@@ -789,7 +801,7 @@
           var rows = providers.map(function (p, i) {
             return {
               name: p.name,
-              color: palette[i % palette.length],
+              color: providerColor(p.name, i),
               amount: p.amounts[idx] || 0,
               prev: idx > 0 ? (p.amounts[idx - 1] || 0) : null
             };
@@ -825,7 +837,7 @@
       },
       xAxis: {
         type: 'category',
-        boundaryGap: false,
+        boundaryGap: true,
         splitLine: { show: false },
         data: weekLabels,
         axisLine: { lineStyle: { color: th.axisLine } },

@@ -92,6 +92,8 @@
     document.getElementById('loading-stage').hidden = true;
     document.getElementById('dashboard-content').hidden = true;
     document.getElementById('topbar-updated-pill').hidden = true;
+    var warnBtn = document.getElementById('sum-warnings-btn');
+    if (warnBtn) warnBtn.hidden = true;
     var gfBar = document.getElementById('global-filters-bar');
     var gfToggle = document.getElementById('global-filter-toggle-btn');
     if (gfBar) gfBar.hidden = true;
@@ -115,34 +117,12 @@
 
   function renderUploadSummary(meta) {
     var cfg = SPVDash.Config;
-    document.getElementById('sum-file-name').textContent = meta.fileName || '-';
-    document.getElementById('sum-sales-rows').textContent = cfg.formatNum(meta.rowCounts.sales) + ' baris';
-    document.getElementById('sum-stock-rows').textContent =
-      cfg.formatNum(meta.rowCounts.stock) + ' baris (' + cfg.formatNum(meta.stockAvailableUnits) + ' unit)';
-    document.getElementById('sum-target-rows').textContent =
-      cfg.formatNum(meta.rowCounts.target) + ' baris (' + meta.targetMonthCount + ' bln x ' + meta.storeCountTarget + ' toko)';
-
-    var payEl = document.getElementById('sum-payment-rows');
-    if (payEl) {
-      payEl.textContent = meta.hasPaymentSheet
-        ? cfg.formatNum(meta.rowCounts.payment) + ' baris (' + cfg.formatCompactIDR(meta.paymentTotalAmount) + ')'
-        : 'Tidak ada sheet Payment';
-    }
-
-    var skuEl = document.getElementById('sum-sku-counts');
-    if (skuEl) {
-      skuEl.textContent = cfg.formatNum(meta.distinctSkuCount || 0) + ' SKU / ' +
-        cfg.formatNum(meta.distinctSku2Count || 0) + ' SKU 2';
-    }
-
-    document.getElementById('sum-date-range').textContent =
-      (meta.dateRange.min || '-') + ' s/d ' + (meta.dateRange.max || '-');
-    document.getElementById('sum-store-count').textContent = meta.storeCountSales + ' toko';
 
     var warnBtn = document.getElementById('sum-warnings-btn');
     var warnCount = meta.warnings ? meta.warnings.length : 0;
-    warnBtn.hidden = warnCount === 0;
-    document.getElementById('sum-warnings-count').textContent = String(warnCount);
+    if (warnBtn) warnBtn.hidden = warnCount === 0;
+    var warnCountEl = document.getElementById('sum-warnings-count');
+    if (warnCountEl) warnCountEl.textContent = String(warnCount);
 
     var updatedLabel = cfg.formatDateTime(meta.uploadedAt);
     document.getElementById('topbar-updated-text').textContent = updatedLabel;
