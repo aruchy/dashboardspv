@@ -23,7 +23,10 @@
     compareEnabled: true,
     compareYear: null,
     compareMonth: null,
-    compareTouched: false // true once the user picks year/month manually
+    compareTouched: false, // true once the user picks year/month manually
+    // Rev36: Daily Sales Trend line chips. Module level so it survives filter
+    // changes, re-upload and theme re-render; reload resets to actual only.
+    dailyLines: { actual: true, target: false, avg3: false, ma10: false }
   };
 
   var VALID_TABS = ['store', 'brand', 'trend', 'attach', 'dailytarget'];
@@ -532,6 +535,20 @@
     }, true);
   }
 
+  // Rev36: Daily Sales Trend line toggle chips (they replace the ECharts
+  // legend). targetAvailable follows the last render so the Target chip can
+  // disappear when the sheet has no target, keeping its remembered state.
+  var dailyTargetChipAvailable = false;
+
+  function syncDailyLineChips() {
+    var chips = document.querySelectorAll('[data-s1-line]');
+    for (var ci = 0; ci < chips.length; ci++) {
+      var chipKey = chips[ci].getAttribute('data-s1-line');
+      chips[ci].setAttribute('aria-pressed', state.dailyLines[chipKey] ? 'true' : 'false');
+      if (chipKey === 'target') chips[ci].hidden = !dailyTargetChipAvailable;
+    }
+  }
+
   function renderChart2DailyTrend(dailyTrend, dailyTarget) {
     var cfg = SPVDash.Config;
     var th = cfg.getChartTheme();
@@ -586,6 +603,15 @@
     var targetHasValues = Boolean(targetCurve) && targetCurve.some(function (v) {
       return v != null && v !== 0;
     });
+
+    dailyTargetChipAvailable = targetHasValues;
+    syncDailyLineChips();
+
+    // Rev36: one source of truth for what is drawn (state.dailyLines).
+    var showActual = state.dailyLines.actual;
+    var showAvg = state.dailyLines.avg3;
+    var showMa = state.dailyLines.ma10;
+    var showTarget = state.dailyLines.target && targetHasValues;
 
     // Rev35: only the Aktual Harian line stops at the last day with a
     // transaction (actualCutoffIdx: null = no truncation, -1 = no actual data).
@@ -835,20 +861,24 @@
       });
     }
 
+    // Rev36: hidden lines are dropped from the option, so the chart, tooltip
+    // and chips can never disagree. Gap shading needs both parents on.
+    dailySeries = dailySeries.filter(function (s) {
+      if (s.name === 'Aktual Harian') return showActual;
+      if (s.name === 'Rata-rata 3 Bulan Lalu') return showAvg;
+      if (s.name === 'MA 10 Hari') return showMa;
+      if (s.name === 'Sorotan Ekstrem') return showActual;
+      if (s.name === 'Target Harian') return showTarget;
+      if (s.name === '__gapBase' || s.name === '__gapFill') return showTarget && showActual;
+      return true;
+    });
+
     chart.setOption({
       animationDuration: 260,
       animationEasing: 'cubicOut',
-      grid: { left: 12, right: 16, top: 64, bottom: 26, containLabel: true },
-      legend: {
-        top: 0,
-        right: 4,
-        itemWidth: 14,
-        itemHeight: 8,
-        textStyle: { color: th.textSecondary, fontSize: 11, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        data: targetHasValues
-          ? ['Aktual Harian', 'Target Harian', 'Rata-rata 3 Bulan Lalu', 'MA 10 Hari']
-          : ['Aktual Harian', 'Rata-rata 3 Bulan Lalu', 'MA 10 Hari']
-      },
+      // Rev36: no legend in this chart (chips replace it), so the top gap it
+      // reserved is reclaimed.
+      grid: { left: 12, right: 16, top: 12, bottom: 26, containLabel: true },
       tooltip: {
         trigger: 'axis',
         backgroundColor: th.tooltipBg,
@@ -901,7 +931,8 @@
             // the pencapaian text (no relabel as future).
             var tgtSuffix = '';
             if (tcElapsed) {
-              if (!pastCutoff) {
+              // Rev36: pencapaian is only meaningful when the actual line is on.
+              if (!pastCutoff && showActual) {
                 tgtSuffix = dayTarget > 0
                   ? ' \u00b7 pencapaian <b>' + cfg.formatPct((dayActual / dayTarget) * 100) + '</b>'
                   : ' \u00b7 target 0, pencapaian tidak dihitung';
@@ -915,12 +946,12 @@
               if (targetInsertAt >= 0) lines.splice(targetInsertAt, 0, tgtLine);
               else lines.push(tgtLine);
             }
-          } else if (dt && !dt.hasTarget) {
+          } else if (dt && !dt.hasTarget && state.dailyLines.target) {
             lines.push('<span style="opacity:0.78;font-size:11px;">Target harian tidak tersedia untuk ' +
               cfg.escapeHtml(dt.fullLabel) + ' (Sheet Target kosong).</span>');
           }
           var det = dailyTrend.seriesBDetails[idx];
-          if (det && det.breakdown && det.breakdown.length > 0) {
+          if (showAvg && det && det.breakdown && det.breakdown.length > 0) {
             lines.push('<span style="opacity:0.78;font-size:11px;">Basis 3 bln lalu (' + det.count + ' bln): ' + cfg.escapeHtml(det.breakdown.join(' | ')) + '</span>');
           }
           return lines.join('<br/>');
@@ -3890,6 +3921,19 @@
     var cmpYearSel = document.getElementById('s1-compare-year');
     var cmpMonthSel = document.getElementById('s1-compare-month');
     var cmpToggle = document.getElementById('s1-compare-toggle');
+    var lineChips = document.querySelectorAll('[data-s1-line]');
+
+    // Rev36: Daily Sales Trend line chips. Only that chart re-renders.
+    for (var lci = 0; lci < lineChips.length; lci++) {
+      lineChips[lci].addEventListener('click', function () {
+        var key = this.getAttribute('data-s1-line');
+        state.dailyLines[key] = !state.dailyLines[key];
+        syncDailyLineChips();
+        if (lastSectionData) {
+          renderChart2DailyTrend(lastSectionData.dailyTrend, lastSectionData.dailyTarget);
+        }
+      });
+    }
 
     // Rev22: compare period filter (Trend tab). Any manual change marks the
     // filter as touched so later primary-period changes no longer override it.

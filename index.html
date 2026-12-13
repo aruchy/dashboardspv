@@ -589,6 +589,65 @@ a {
   border-color: rgba(56, 189, 248, 0.32);
 }
 
+/* Rev36: Daily Sales Trend line toggle chips (replace the ECharts legend). */
+.line-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.line-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-smooth),
+              color var(--dur-fast) var(--ease-smooth),
+              border-color var(--dur-fast) var(--ease-smooth);
+}
+
+.line-chip:hover {
+  color: var(--text-primary);
+  background-color: var(--glass-card-hover);
+}
+
+.line-chip[aria-pressed="true"] {
+  color: var(--text-primary);
+  background-color: var(--glass-card-hover);
+  border-color: var(--text-secondary);
+}
+
+.line-chip:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.line-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.line-chip[aria-pressed="false"] .line-chip-dot {
+  opacity: 0.45;
+}
+
+.line-chip-dot--actual { background-color: var(--accent-cyan); }
+.line-chip-dot--target { background-color: #ef4444; }
+.line-chip-dot--avg { background-color: var(--text-muted); }
+.line-chip-dot--ma { background-color: #F59E0B; }
+
+[data-theme="light"] .line-chip-dot--ma { background-color: #D97706; }
+
 .pill-group {
   display: flex;
   flex-wrap: wrap;
@@ -5189,6 +5248,20 @@ a {
                     <div>
                       <h3 class="chart-title">Daily Sales Trend</h3>
                       <p id="s1-daily-subtitle" class="chart-subtitle">Tren harian aktual vs rata-rata 3 bulan lalu &amp; MA 10 hari</p>
+                    </div>
+                    <div class="line-chip-group" role="group" aria-label="Tampilkan garis grafik">
+                      <button type="button" class="line-chip" data-s1-line="actual" aria-pressed="true">
+                        <span class="line-chip-dot line-chip-dot--actual" aria-hidden="true"></span>Aktual
+                      </button>
+                      <button type="button" class="line-chip" data-s1-line="target" aria-pressed="false">
+                        <span class="line-chip-dot line-chip-dot--target" aria-hidden="true"></span>Target
+                      </button>
+                      <button type="button" class="line-chip" data-s1-line="avg3" aria-pressed="false">
+                        <span class="line-chip-dot line-chip-dot--avg" aria-hidden="true"></span>Rata-rata 3 Bulan
+                      </button>
+                      <button type="button" class="line-chip" data-s1-line="ma10" aria-pressed="false">
+                        <span class="line-chip-dot line-chip-dot--ma" aria-hidden="true"></span>MA 10 Hari
+                      </button>
                     </div>
                   </div>
                   <div id="chart-s1-daily" class="chart-box" data-chart-id="chart-s1-daily"></div>
